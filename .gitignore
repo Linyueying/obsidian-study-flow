@@ -1,0 +1,10 @@
+node_modules/
+main.js
+dist/
+.obsidian/
+data.json
+.env*
+*.zip
+*.log
+.DS_Store
+!downloads/studyflow-*.zip

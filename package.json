@@ -1,0 +1,23 @@
+{
+  "name": "obsidian-study-flow",
+  "version": "0.1.0-dev.1",
+  "description": "Capture examples, concepts and mistakes as local Markdown with images, links and review dates.",
+  "main": "main.js",
+  "scripts": {
+    "build": "tsc && esbuild src/main.ts --bundle --external:obsidian --platform=browser --format=cjs --target=es2020 --outfile=main.js",
+    "test": "npm run build && node --test tests/*.test.cjs",
+    "package": "npm run build && python3 scripts/package.py"
+  },
+  "keywords": [],
+  "author": "Linyueying",
+  "license": "MIT",
+  "type": "commonjs",
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "esbuild": "^0.25.12",
+    "obsidian": "^1.8.7",
+    "prettier": "^3.6.2",
+    "typescript": "^5.9.3"
+  },
+  "private": true
+}
