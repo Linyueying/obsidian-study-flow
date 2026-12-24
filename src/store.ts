@@ -1,12 +1,14 @@
-import { App, TFolder, stringifyYaml } from "obsidian";
-import { Config, Draft, paths, render, titleFor, validate } from "./model";
+import type { Word } from "./vocabulary";
+import { App, type TFile, TFolder, stringifyYaml } from "obsidian";
+import { type Config, paths, validate } from "./config";
+import { type Draft, modes, render, titleFor } from "./model";
 export function choices(app: App, parent: string, subject: string) {
   return app.vault
     .getMarkdownFiles()
     .filter(
       (f) =>
         f.parent?.path === parent + "/" + subject &&
-        !/[#|^\[\]]/.test(f.basename),
+        !/[#|^[\]]/.test(f.basename),
     )
     .sort((a, b) =>
       a.basename.localeCompare(b.basename, undefined, { numeric: true }),
@@ -60,7 +62,12 @@ export function append(text: string, link: string, zh: boolean) {
     (cut < text.length ? "\n" + text.slice(cut) : "")
   );
 }
-export async function save(app: App, c: Config, d: Draft) {
+export async function save(
+  app: App,
+  c: Config,
+  d: Draft,
+  batch?: { entry: Word; names: Set<string> },
+) {
   validate(c);
   if (!c.subjects.includes(d.subject) || (!d.text.trim() && !d.images.length))
     throw Error(
@@ -69,12 +76,14 @@ export async function save(app: App, c: Config, d: Draft) {
         : "Choose a subject and add text or an image",
     );
   const v = app.vault;
-  const topic = choices(app, c.folders.topics, d.subject).find(
-    (x) => x.basename === d.topic,
-  );
-  const unit = choices(app, c.folders.units, d.subject).find(
-    (x) => x.basename === d.unit,
-  );
+  const topic =
+    d.topic &&
+    choices(app, c.folders.topics, d.subject).find(
+      (x) => x.basename === d.topic,
+    );
+  const unit =
+    d.unit &&
+    choices(app, c.folders.units, d.subject).find((x) => x.basename === d.unit);
   if ((d.topic && !topic) || (d.unit && !unit))
     throw Error(
       c.zh ? "关联页面已变动，请重新选择" : "Reselect the linked page",
@@ -90,15 +99,18 @@ export async function save(app: App, c: Config, d: Draft) {
     }
   }
   const base = titleFor(d, c),
-    existing = new Set(
-      v.getMarkdownFiles().map((f) => f.basename.normalize().toLowerCase()),
-    );
+    existing =
+      batch?.names ??
+      new Set(
+        v.getMarkdownFiles().map((f) => f.basename.normalize().toLowerCase()),
+      );
   let title = base,
     i = 2;
   while (existing.has(title.normalize().toLowerCase()))
     title = base + " (" + i++ + ")";
   const added = [];
   let note;
+  let metadata: Record<string, string | string[]>;
   try {
     for (const img of d.images) {
       const uid = Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) =>
@@ -117,6 +129,12 @@ export async function save(app: App, c: Config, d: Draft) {
       title,
       added.map((f) => f.name),
     );
+    if (batch) {
+      fm.sf_word = batch.entry.word;
+      fm.sf_meaning = batch.entry.meaning;
+      fm.sf_example = batch.entry.example;
+    }
+    metadata = fm;
     note = await v.create(
       dir + "/" + title + ".md",
       "---\n" + stringifyYaml(fm).trimEnd() + "\n---\n\n" + body + "\n",
@@ -130,10 +148,12 @@ export async function save(app: App, c: Config, d: Draft) {
       } catch {
         left.push(file.path);
       }
-    if (left.length) throw Error(String(e) + " · " + left.join(", "));
+    if (left.length)
+      throw Error(String(e) + " · " + left.join(", "), { cause: e });
     throw e;
   }
-  const ref = "[[" + title + "]]",
+  batch?.names.add(title.normalize().toLowerCase());
+  const ref = "[[" + note.path.slice(0, -3) + "]]",
     warnings: string[] = [];
   if (c.backlinks && topic)
     try {
@@ -152,5 +172,62 @@ export async function save(app: App, c: Config, d: Draft) {
     } catch {
       warnings.push(unit.path);
     }
-  return { note, warnings };
+  return { note, warnings, metadata };
+}
+
+// Restrict repairs to StudyFlow's own fields and plain basename links.
+// Aliases, subpaths and hand-written links elsewhere are left untouched.
+export async function repairLinks(app: App, c: Config, file: TFile) {
+  const [record, subjectKey, kind, , topic, unit] = c.keys;
+  const files = app.vault.getMarkdownFiles();
+  function changes(fm: Record<string, unknown>) {
+    const patch: Record<string, unknown> = {};
+    const subject = fm[subjectKey];
+    if (
+      fm[record] !== c.values[0] ||
+      typeof subject !== "string" ||
+      !c.subjects.includes(subject) ||
+      !modes.some(
+        (i) =>
+          fm[kind] === c.values[i + 1] &&
+          file.parent?.path === c.folders[paths[i]] + "/" + subject,
+      )
+    )
+      return patch;
+    for (const [key, dir] of [
+      [topic, c.folders.topics],
+      [unit, c.folders.units],
+    ]) {
+      const value = fm[key];
+      function fix(link: unknown) {
+        if (typeof link !== "string") return link;
+        const match = /^\[\[([^/[\]#|^]+)\]\]$/.exec(link);
+        if (!match) return link;
+        const name = match[1];
+        const path = dir + "/" + subject + "/" + name;
+        const same = files.filter(
+          (x) =>
+            x.basename.normalize().toLowerCase() ===
+            name.normalize().toLowerCase(),
+        );
+        return same.length > 1 && same.some((x) => x.path === path + ".md")
+          ? "[[" + path + "]]"
+          : link;
+      }
+      if (Array.isArray(value)) {
+        const updated = value.map(fix);
+        if (updated.some((item, i) => item !== value[i])) patch[key] = updated;
+      } else if (fix(value) !== value) patch[key] = fix(value);
+    }
+    return patch;
+  }
+  const cached = app.metadataCache.getFileCache(file)?.frontmatter;
+  if (!cached || !Object.keys(changes(cached)).length) return false;
+  let changed = false;
+  await app.fileManager.processFrontMatter(file, (fm) => {
+    const patch = changes(fm);
+    changed = Object.keys(patch).length > 0;
+    Object.assign(fm, patch);
+  });
+  return changed;
 }

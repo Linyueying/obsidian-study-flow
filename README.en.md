@@ -1,6 +1,6 @@
 # StudyFlow · development preview
 
-[Download 0.1.0-dev.1](downloads/studyflow-0.1.0-dev.1.zip) · [中文](README.md)
+[Download 0.1.0-dev.3](downloads/studyflow-0.1.0-dev.3.zip) · [中文](README.md)
 
 Capture an example, concept or mistake as a local Markdown file. No network requests, account, API key or companion plugin required.
 
@@ -8,10 +8,34 @@ Capture an example, concept or mistake as a local Markdown file. No network requ
 
 1. Back up your vault. Unzip the download into `.obsidian/plugins/` so the entry point is `.obsidian/plugins/studyflow/main.js`. Disable any older Gaokao Quick Import plugin. Restart Obsidian 1.6.0+ and enable StudyFlow in Community plugins.
 2. Search for StudyFlow in the command palette, click the ribbon icon or capture selected editor text. Choose a subject. Paste a problem followed by a new line starting with `Solution:` for a folded solution. A manual solution preserves the entire original input.
-3. Choose **Save + next** to retain the type, subject and links. Reopening restores an unsaved draft during the current session only. Duplicate titles receive a suffix.
+3. Choose **Save + next** to retain the type, subject and links. Reopening restores the most recent local draft, including after a restart. Duplicate titles receive a suffix.
 4. Choose existing topic or unit pages to link. Optional reverse updates append a link to the topic and the unit's list property. A warning identifies any page that failed to update. Keep the new note and repair only the missing link.
 
 Select, paste or drag up to 12 JPEG, PNG, GIF or WebP images per note, up to 25 MB each. Import trusted UTF-8 Markdown or text files of up to 2 MB into the body. Linked assets are not copied. Imported Markdown can interact with other installed plugins.
+
+## Study materials and recovery
+
+Run **Browse study materials** from the command palette. Filter by subject or type, or search titles, sources, statuses, topics and units. Click a result to open it. **Due today or overdue** includes valid review dates up to the current local date, earliest first. Combine it with **Mistake** for a review list. Completing a Markdown task does not change the review date.
+
+The in-memory index uses Obsidian’s metadata cache and the configured record marker, subject and category fields. It tracks edits, moves and deletions, and rebuilds after settings changes. Notes from another preset may require switching back to that field mapping.
+
+New topic, unit and reverse links use vault-relative paths. Back up an old note and run **Repair ambiguous topic and unit links in current note** to qualify duplicate names in its topic and unit properties. This only changes plain short links when the note location and metadata match the current configuration and the expected target exists. Body links, aliases and subpaths are left intact.
+
+One draft per vault is stored locally in IndexedDB. During edits, a checkpoint is requested about every 350 ms, on close and when the app is hidden. Open Quick capture after a restart to recover the last successful checkpoint, including images. Recent edits can be lost after an abrupt exit. If interrupted during a save, check whether the note was created before resubmitting. A successful save or confirmed clear removes the draft. Clear it before disabling the plugin if you want to remove local data. Drafts do not sync with notes and may be lost when app storage is cleared. Save your work promptly if storage warnings appear.
+
+## Practice and review
+
+Use the chart ribbon icon or the command palette. **Mistake center** filters by subject, cause and mastery. Retry a problem, reveal its solution and rate your recall. The working area is temporary. You can edit classification and mastery independently of scheduling.
+
+**Today's reviews** includes due and overdue materials plus unrated, undated mistakes that have not been mastered. Start other notes from the library. StudyFlow hides its generated solution and detail blocks until revealed. Answers written directly in the body may remain visible.
+
+Again, Hard, Good and Easy update mastery and schedule the next date locally with ts-fsrs, using a 90% retention target, daily intervals, no fuzz and no short-term steps. The standard retry task is rescheduled when present. **Review history** shows ratings and due dates. **Study dashboard** shows subject totals and seven days of review counts. The six most frequent weak topics count mistakes and other rated notes below Familiar, falling back to units when topics are missing.
+
+Review data lives in Markdown properties. Reserve `sf_card`, `sf_history`, `sf_mastery`, `sf_cause`, `sf_word`, `sf_meaning` and `sf_example`. Saving reserializes YAML and may change formatting or comments. Back up the vault first. Reopen the practice view if the source note changed while reviewing.
+
+## Vocabulary
+
+Choose **Import vocabulary**, select a subject, then paste a table or load a trusted UTF-8 CSV, TSV or TXT file. Use one word per row, optionally followed by its meaning and example. Quote CSV fields containing commas. [Download a sample](examples/vocabulary.csv). Preview the results before confirming. Duplicates within the batch and indexed vocabulary for this subject are skipped after case, width and whitespace normalization. Each word creates a concept note due today. Stopping retains completed notes. You can retry the remaining words. Practice uses the word properties, so keep them in sync with edits to definitions.
 
 ## Customize
 
@@ -21,6 +45,14 @@ The default layout uses Study/{Examples,Concepts,Mistakes}/Subject and Study/Ima
 
 ## Build
 
-Node 22+, npm and Python 3. Run `npm ci`, `npm test`, then `npm run package`. The tests use a simulated vault. Physical device testing remains open. Please submit minimal synthetic examples when reporting issues.
+The capture form and study panels use Svelte 5, bundled in main.js. Draft storage and indexing live in `src/drafts.ts` and `src/library.ts`. Use Node.js 22 (22.18+) or 24 LTS, npm and Python 3. Run `npm ci`, `npm run check`, then `npm run package -- --out-dir dist`. Omitting the output option replaces the ZIP for this version in `downloads/`.
 
-MIT licensed. This preview has no OCR, AI, synchronization or automatic scheduling.
+- `npm run check` runs ESLint, Prettier, strict type checking, the build and tests. Use `npm test` to build and test with a simulated vault and plugin host. Use `npm run format` to apply formatting.
+- GitHub Actions checks pushes, pull requests and manual runs on Node.js 22 and 24. The Node.js 22 job uploads the installer as a workflow artifact.
+- `src/main.ts` manages plugin lifecycle and commands. The capture modal, settings tab and controls live in `src/ui/`. Note generation, vault operations and configuration live in `src/model.ts`, `src/store.ts` and `src/config.ts`, respectively.
+
+The source build migrates unversioned settings to `schemaVersion: 1` in memory. It writes `data.json` on the next settings save or successful capture. Invalid or incompatible settings stop plugin loading. Back up the file before repairing it or installing a compatible version.
+
+Physical device testing remains open. Please submit minimal synthetic examples when reporting issues.
+
+MIT licensed. This preview has no OCR, AI or synchronization service.

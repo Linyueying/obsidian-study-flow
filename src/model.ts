@@ -1,123 +1,9 @@
+import type { Config } from "./config";
+
 export type Mode = 0 | 1 | 2;
 export const modes = [0, 1, 2] as const;
 export const words = (zh: boolean) =>
   zh ? ["例题", "知识点", "错题"] : ["Example", "Concept", "Mistake"];
-export const paths = [
-  "examples",
-  "concepts",
-  "mistakes",
-  "topics",
-  "units",
-  "images",
-  "index",
-] as const;
-export function preset(legacy = false, zh = false) {
-  return {
-    zh: legacy || zh,
-    legacy,
-    subjects: legacy
-      ? ["语文", "数学", "英语", "物理", "化学"]
-      : zh
-        ? ["数学", "英语", "物理"]
-        : ["Math", "English", "Physics"],
-    folders: legacy
-      ? {
-          examples: "04-典型例题",
-          concepts: "03-课程笔记",
-          mistakes: "05-错题与薄弱点",
-          topics: "02-专题知识",
-          units: "01-教材单元",
-          images: "90-附件",
-          index: "00-首页",
-        }
-      : {
-          examples: "Study/Examples",
-          concepts: "Study/Concepts",
-          mistakes: "Study/Mistakes",
-          topics: "Study/Topics",
-          units: "Study/Units",
-          images: "Study/Images",
-          index: "Study/Index",
-        },
-    home: legacy ? "知识库" : "Study/Home",
-    keys: legacy
-      ? [
-          "记录类型",
-          "学科",
-          "类别",
-          "复习状态",
-          "关联专题",
-          "所属教材单元",
-          "下次复习",
-          "来源",
-          "关联学习资料",
-        ]
-      : [
-          "record",
-          "subject",
-          "kind",
-          "status",
-          "topic",
-          "unit",
-          "review",
-          "source",
-          "materials",
-        ],
-    values: legacy
-      ? ["资料", "典型例题", "课程笔记", "错题与薄弱点", "待学习", "待重做"]
-      : ["study", "example", "concept", "mistake", "new", "retry"],
-    templates: modes.map(() => "# {{title}}\n\n{{content}}"),
-    backlinks: legacy,
-    last: "",
-  };
-}
-export type Config = ReturnType<typeof preset>;
-export function safePart(s: string) {
-  return (
-    !!s &&
-    s === s.trim() &&
-    !/^[.]|[. ]$|[\\/:*?"<>|#^\[\]\x00-\x1f]|^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(
-      s,
-    ) &&
-    new TextEncoder().encode(s).length <= 200
-  );
-}
-export function validate(c: Config) {
-  const error = (s: string) => {
-    throw Error(s);
-  };
-  if (
-    !Array.isArray(c.subjects) ||
-    !c.subjects.length ||
-    !c.subjects.every(safePart) ||
-    new Set(c.subjects.map((x) => x.toLowerCase())).size !== c.subjects.length
-  )
-    error(c.zh ? "请检查学科名与重复项" : "Invalid or duplicate subjects");
-  for (const s of [...paths.map((k) => c.folders[k]), c.home])
-    if (!s?.split("/").every(safePart))
-      error((c.zh ? "非法路径 " : "Invalid path ") + s);
-  if (
-    c.keys.length !== 9 ||
-    new Set(c.keys.map((x) => x.toLowerCase())).size !== 9 ||
-    c.values.length !== 6 ||
-    [...c.keys, ...c.values].some(
-      (x) =>
-        typeof x !== "string" ||
-        !x.trim() ||
-        ["__proto__", "prototype", "constructor"].includes(x),
-    )
-  )
-    error(
-      c.zh ? "字段名必须唯一，字段值不能为空" : "Check field names and values",
-    );
-  if (
-    c.templates.length !== 3 ||
-    c.templates.some((t) => !t.includes("{{content}}"))
-  )
-    error(
-      c.zh ? "每个模板须含 {{content}}" : "Each template needs {{content}}",
-    );
-}
 export function blank(mode: Mode, subject = "", topic = "", unit = "") {
   return {
     mode,
@@ -129,13 +15,15 @@ export function blank(mode: Mode, subject = "", topic = "", unit = "") {
     answer: "",
     thought: "",
     source: "",
+    cause: "",
     date: "",
+    backlinks: undefined as boolean | undefined,
     images: [] as { file: File; ext: string }[],
   };
 }
 export type Draft = ReturnType<typeof blank>;
-export function dateKey(offset = 0) {
-  const d = new Date();
+export function dateKey(offset = 0, base = new Date()) {
+  const d = new Date(base.getTime());
   d.setDate(d.getDate() + offset);
   return [d.getFullYear(), d.getMonth() + 1, d.getDate()]
     .map((n) => String(n).padStart(2, "0"))
@@ -148,7 +36,8 @@ export function titleFor(d: Draft, c: Config) {
       .split(/\r?\n/)
       .find((x) => !/^[-#\s$]*$/.test(x)) || "";
   const value = (d.title.trim() || Array.from(first).slice(0, 28).join(""))
-    .replace(/[\\/:*?"<>|#^\[\]{}$\x00-\x1f]/g, " ")
+    // eslint-disable-next-line no-control-regex -- Exclude C0 controls from vault paths.
+    .replace(/[\\/:*?"<>|#^[\]{}$\x00-\x1f]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
   const label =
@@ -197,11 +86,12 @@ export function render(c: Config, d: Draft, title: string, images: string[]) {
     [kind]: c.values[1 + d.mode],
     [status]: c.values[d.mode === 2 ? 5 : 4],
   };
-  for (const [key, value] of [
-    [topic, d.topic],
-    [unit, d.unit],
+  for (const [key, value, parent] of [
+    [topic, d.topic, c.folders.topics],
+    [unit, d.unit, c.folders.units],
   ])
-    if (value) fm[key] = ["[[" + value + "]]"];
+    if (value) fm[key] = [`[[${parent}/${d.subject}/${value}]]`];
+  if (d.mode === 2 && d.cause) fm.sf_cause = d.cause;
   if (d.date) fm[date] = d.date;
   if (d.source.trim()) fm[source] = d.source.trim();
   const { body, answer } = splitAnswer(d);

@@ -6,7 +6,7 @@
     "moduleResolution": "Bundler",
     "skipLibCheck": true,
     "noEmit": true,
-    "lib": ["DOM", "DOM.Iterable", "ES2020"]
+    "lib": ["DOM", "DOM.Iterable", "ES2020", "ES2022.Error"]
   },
   "include": ["src"]
 }

@@ -1,4 +1,4 @@
-/* StudyFlow | Only affects the capture sheet and its launcher. */
+/* StudyFlow | Capture, launcher and library. */
 body :is(.sfq-modal, .sfq-bar) {
   --sfq-ink: #30302d;
   --sfq-sub: #696966;
@@ -213,7 +213,8 @@ body.theme-light .sfq-subjects .sfq-s4[aria-pressed="true"] {
 .sfq-capture .sfq-label {
   color: var(--sfq-sub);
 }
-body .sfq-capture .sfq-field :is(input, textarea, select) {
+body .sfq-capture .sfq-field :is(input, textarea, select),
+body .sfq-library :is(input[type="search"], select, textarea) {
   display: block;
   width: 100%;
   min-width: 0;
@@ -238,7 +239,8 @@ body .sfq-capture .sfq-field textarea {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-body .sfq-capture .sfq-field select {
+body .sfq-capture .sfq-field select,
+body .sfq-library select {
   padding-right: 30px;
   text-overflow: ellipsis;
 }
@@ -247,7 +249,7 @@ body .sfq-capture :is(input, textarea)::placeholder {
   opacity: 0.85;
 }
 body
-  :is(.sfq-capture, .sfq-bar)
+  :is(.sfq-capture, .sfq-bar, .sfq-library)
   :is(input, textarea, select, summary, button):focus-visible {
   outline: 2px solid var(--sfq-blue);
   outline-offset: 1px;
@@ -490,4 +492,350 @@ body .sfq-bar button {
 }
 body .sfq-subjects button {
   padding-inline: 2px;
+}
+
+/* Study material browser */
+body .modal.sfq-modal .sfq-library {
+  display: flex;
+  flex-direction: column;
+  padding: 2px 20px 16px;
+  gap: 12px;
+  min-height: 0;
+  overflow: hidden;
+}
+.sfq-filters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.sfq-filters input[type="search"] {
+  grid-column: 1 / -1;
+}
+.sfq-library * {
+  box-sizing: border-box;
+}
+.sfq-summary span {
+  color: var(--sfq-sub);
+  font-variant-numeric: tabular-nums;
+}
+.sfq-library .sfq-due {
+  font-weight: 600;
+  color: var(--sfq-warn);
+}
+.sfq-result time {
+  font-variant-numeric: tabular-nums;
+}
+@media (max-height: 350px) {
+  body .modal.sfq-modal .sfq-library {
+    display: block;
+    overflow-y: auto;
+  }
+  .sfq-library .sfq-summary {
+    margin: 10px 0;
+  }
+}
+.sfq-summary,
+.sfq-summary label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+}
+.sfq-pane {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  min-height: 0;
+  max-height: 68dvh;
+  padding: 2px 4px 8px;
+}
+body .sfq-library button.sfq-result {
+  width: 100%;
+  height: auto;
+  background: transparent;
+  box-shadow: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  text-align: left;
+  border: 0;
+  border-radius: 0;
+  padding: 12px 6px;
+  gap: 5px;
+  color: var(--sfq-sub);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  cursor: pointer;
+}
+body .sfq-library button.sfq-result:is(:hover, :focus-visible) {
+  background: var(--sfq-fill);
+}
+.sfq-result strong {
+  grid-column: 1 / -1;
+  color: var(--sfq-ink);
+  font-size: 15px;
+}
+.sfq-library .sfq-more {
+  width: 100%;
+  min-height: 38px;
+}
+
+/* Shared study workspace */
+.sfq-nav,
+.sfq-grades,
+.sfq-pair,
+.sfq-metrics,
+.sfq-chart {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.sfq-nav {
+  flex: none;
+  background: var(--sfq-fill);
+  padding: 4px;
+  border-radius: 12px;
+  gap: 2px;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+body
+  .sfq-library
+  :is(.sfq-nav, .sfq-pair, .sfq-grades, .sfq-metrics, .sfq-summary, .sfq-table)
+  button,
+body .sfq-library :is(.sfq-wide, .sfq-start) {
+  box-shadow: none;
+  border: 1px solid var(--sfq-line);
+  border-radius: 9px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 550;
+  color: var(--sfq-ink);
+  background: var(--sfq-bg);
+  min-height: 38px;
+  height: auto;
+  padding: 7px 9px;
+  white-space: normal;
+  cursor: pointer;
+}
+body .sfq-library .sfq-nav button {
+  background: transparent;
+  padding: 6px 1px;
+  border: 0;
+  color: var(--sfq-sub);
+  font-size: 13px;
+}
+body .sfq-library .sfq-nav button[aria-pressed="true"] {
+  box-shadow: 0 1px 4px #0001;
+  background: var(--sfq-bg);
+  color: var(--sfq-blue);
+  font-weight: 650;
+}
+body .sfq-library button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+body .sfq-library button:not(:disabled):hover {
+  filter: brightness(0.95);
+}
+body .sfq-library .sfq-primary {
+  background: #176fc8;
+  color: white;
+}
+.sfq-wide {
+  width: 100%;
+  margin: 10px 0;
+}
+.sfq-pair {
+  align-items: center;
+  margin: 10px 0;
+}
+.sfq-pair label {
+  font-size: 13px;
+  color: var(--sfq-sub);
+}
+.sfq-pair label select {
+  margin-top: 5px;
+}
+.sfq-entry,
+.sfq-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-top: 1px solid var(--sfq-line);
+  gap: 10px;
+}
+.sfq-line {
+  font-size: 14px;
+  padding: 10px 0;
+}
+body .sfq-library .sfq-start,
+body .sfq-library .sfq-table button {
+  color: var(--sfq-blue);
+  background: var(--sfq-accent);
+  border: 0;
+  flex-shrink: 0;
+}
+.sfq-pane .sfq-summary {
+  margin: 12px 0;
+}
+.sfq-pane {
+  overflow-wrap: anywhere;
+  font-size: 15px;
+}
+.sfq-pane h3 {
+  font-size: 16px;
+  font-weight: 650;
+  margin: 20px 0 10px;
+}
+.sfq-span {
+  grid-column: 1/-1;
+}
+.sfq-muted,
+.sfq-success,
+.sfq-error {
+  font-size: 13px;
+  color: var(--sfq-sub);
+  line-height: 1.6;
+  margin: 10px 0;
+}
+.sfq-error {
+  color: var(--sfq-warn);
+}
+.sfq-success {
+  color: var(--sfq-blue);
+  background: var(--sfq-accent);
+  border-radius: 10px;
+  padding: 10px;
+}
+.sfq-question,
+.sfq-solution {
+  margin: 12px 0;
+  line-height: 1.6;
+}
+.sfq-solution {
+  background: var(--sfq-fill);
+  border-radius: 10px;
+  padding: 12px;
+}
+.sfq-question img,
+.sfq-solution img {
+  max-width: 100%;
+}
+.sfq-grades {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+body .sfq-library .sfq-grades button:first-child {
+  color: var(--sfq-warn);
+}
+body .sfq-library .sfq-grades button:nth-child(3) {
+  color: var(--sfq-blue);
+  background: var(--sfq-accent);
+  border-color: transparent;
+}
+.sfq-metrics {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+body .sfq-library .sfq-metrics > * {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  justify-content: center;
+  text-align: center;
+  background: var(--sfq-fill);
+  color: var(--sfq-sub);
+  border-radius: 12px;
+  font-size: 13px;
+  min-height: 78px;
+  padding: 6px;
+}
+body .sfq-library .sfq-metrics button {
+  border: 0;
+  background: var(--sfq-accent);
+  color: var(--sfq-blue);
+}
+.sfq-metrics strong {
+  font-size: 25px;
+  line-height: 1.2;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.sfq-chart {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  border-bottom: 1px solid var(--sfq-line);
+  padding: 6px 0 14px;
+}
+.sfq-chart > div {
+  text-align: center;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.sfq-chart small {
+  color: var(--sfq-sub);
+}
+.sfq-track {
+  display: flex;
+  align-items: flex-end;
+  width: min(75%, 28px);
+  background: var(--sfq-fill);
+  border-radius: 6px;
+  height: 76px;
+  margin: 6px auto;
+}
+.sfq-track > div {
+  background: var(--sfq-blue);
+  border-radius: 6px;
+  width: 100%;
+}
+.sfq-table {
+  width: 100%;
+  font-size: 14px;
+  text-align: right;
+  border-collapse: collapse;
+}
+.sfq-table :is(th, td) {
+  padding: 7px 3px;
+  border-bottom: 1px solid var(--sfq-line);
+}
+.sfq-table th {
+  font-weight: 500;
+  font-size: 13px;
+  color: var(--sfq-sub);
+}
+.sfq-table :is(th, td):first-child {
+  text-align: left;
+}
+body .sfq-library .sfq-table button {
+  min-width: 38px;
+  min-height: 32px;
+}
+@media (max-width: 500px) {
+  body .modal.sfq-modal .sfq-library {
+    padding-inline: 10px;
+    gap: 8px;
+  }
+  .sfq-grades {
+    gap: 4px;
+  }
+  body .sfq-library .sfq-grades button {
+    padding-inline: 0;
+  }
+  body .sfq-library .sfq-nav button {
+    font-size: 12px;
+  }
+  .sfq-nav[lang="en"] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .sfq-entry .sfq-result time {
+    grid-column: 1/-1;
+  }
+}
+@media (max-width: 420px) {
+  body .sfq-library .sfq-metrics > * {
+    font-size: 12px;
+    padding-inline: 3px;
+  }
+  .sfq-metrics {
+    gap: 5px;
+  }
 }

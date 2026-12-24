@@ -1,27 +1,18 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { buildSync } = require("esbuild");
+const { loadModules } = require("./load.cjs");
 class TFolder {}
-function load() {
-  const text = buildSync({
-    stdin: {
-      contents: "export * from './src/model'; export * from './src/store'",
-      resolveDir: process.cwd(),
-    },
-    bundle: true,
-    format: "cjs",
-    external: ["obsidian"],
-    write: false,
-  }).outputFiles[0].text;
-  const m = { exports: {} };
-  new Function("module", "require", text)(m, () => ({
-    TFolder,
-    stringifyYaml: JSON.stringify,
-  }));
-  return m.exports;
-}
-const { preset, blank, validate, context, splitAnswer, render, append, save } =
-  load();
+const {
+  preset,
+  blank,
+  validate,
+  context,
+  splitAnswer,
+  render,
+  append,
+  save,
+  repairLinks,
+} = loadModules({ TFolder, stringifyYaml: JSON.stringify });
 function mock() {
   const files = new Map();
   const vault = {
@@ -101,7 +92,7 @@ test("legacy context, review and links", async () => {
   assert.match(note.text, /> 5\/6/);
   assert.match(topic.text, /旧题/);
   assert(topic.text.indexOf(note.basename) < topic.text.indexOf("## 练习"));
-  assert.equal(unit.fm.关联学习资料[0], "[[" + note.basename + "]]");
+  assert.equal(unit.fm.关联学习资料[0], "[[" + note.path.slice(0, -3) + "]]");
   assert.equal(append(topic.text, unit.fm.关联学习资料[0], true), topic.text);
 });
 test("custom template, fields and non-destructive duplicate naming", async () => {
@@ -158,4 +149,82 @@ test("failed reverse update preserves the new note and returns a warning", async
   const r = await save(a, c, d);
   assert.equal(r.warnings.length, 1);
   assert(a.files.has(r.note.path));
+});
+
+test("failed cleanup reports orphaned images and preserves the original error", async () => {
+  const a = mock(),
+    d = blank(0, "Math");
+  d.images = [{ file: new Blob(["example"]), ext: "png" }];
+  const create = a.vault.create.bind(a.vault);
+  const failure = Error("disk full");
+  a.vault.create = async (path, text) => {
+    if (path.endsWith(".md")) throw failure;
+    return create(path, text);
+  };
+  a.vault.trash = async () => {
+    throw Error("locked");
+  };
+  await assert.rejects(save(a, preset(), d), (error) => {
+    assert.equal(error.cause, failure);
+    assert.match(error.message, /disk full .*Study\/Images\/sf-\w+\.png/);
+    return true;
+  });
+});
+
+test("same names across subjects and page types use qualified paths both ways", async () => {
+  const a = mock(),
+    c = preset();
+  c.backlinks = true;
+  for (const subject of ["Math", "Physics"]) {
+    for (const type of ["Topics", "Units"])
+      await a.vault.create(`Study/${type}/${subject}/One.md`, "");
+  }
+  for (const subject of ["Math", "Physics"]) {
+    const d = blank(2, subject, "One", "One");
+    d.text = "Exercises";
+    const { note } = await save(a, c, d);
+    const fm = JSON.parse(note.text.split("\n")[1]);
+    assert.deepEqual(fm.topic, [`[[Study/Topics/${subject}/One]]`]);
+    assert.deepEqual(fm.unit, [`[[Study/Units/${subject}/One]]`]);
+    const link = "[[" + note.path.slice(0, -3) + "]]";
+    assert(a.files.get(`Study/Topics/${subject}/One.md`).text.includes(link));
+    assert.deepEqual(
+      a.files.get(`Study/Units/${subject}/One.md`).fm.materials,
+      [link],
+    );
+  }
+});
+
+test("repair targets only the current note's plain, ambiguous study fields", async () => {
+  const a = mock(),
+    c = preset();
+  a.metadataCache = { getFileCache: (f) => ({ frontmatter: f.fm }) };
+  for (const s of ["Math", "Physics"]) {
+    await a.vault.create(`Study/Topics/${s}/Motion.md`, "");
+    await a.vault.create(`Study/Units/${s}/One.md`, "");
+  }
+  const note = await a.vault.create(
+    "Study/Examples/Math/Trial.md",
+    "[[Motion]]",
+  );
+  note.fm = {
+    record: "study",
+    subject: "Physics",
+    kind: "example",
+    topic: ["[[Motion]]", "[[Motion|alias]]", "[[Other/Motion]]"],
+    unit: "[[One]]",
+    other: "[[One]]",
+  };
+  assert.equal(await repairLinks(a, c, note), false);
+  note.fm.subject = "Math";
+  assert.equal(await repairLinks(a, c, note), true);
+  assert.deepEqual(note.fm.topic, [
+    "[[Study/Topics/Math/Motion]]",
+    "[[Motion|alias]]",
+    "[[Other/Motion]]",
+  ]);
+  assert.equal(note.fm.unit, "[[Study/Units/Math/One]]");
+  assert.equal(note.fm.other, "[[One]]");
+  assert.equal(note.text, "[[Motion]]");
+  assert.equal(await repairLinks(a, c, note), false);
 });

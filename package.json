@@ -1,23 +1,39 @@
 {
   "name": "obsidian-study-flow",
-  "version": "0.1.0-dev.1",
-  "description": "Capture examples, concepts and mistakes as local Markdown with images, links and review dates.",
+  "version": "0.1.0-dev.3",
+  "description": "Capture study notes, retry mistakes, import vocabulary and track daily FSRS reviews in your vault.",
   "main": "main.js",
   "scripts": {
-    "build": "tsc && esbuild src/main.ts --bundle --external:obsidian --platform=browser --format=cjs --target=es2020 --outfile=main.js",
+    "lint": "eslint src tests scripts/build.mjs eslint.config.mjs --max-warnings=0",
+    "format": "prettier --write src tests scripts/build.mjs eslint.config.mjs .github/workflows/ci.yml package.json tsconfig.json",
+    "format:check": "prettier --check src tests scripts/build.mjs eslint.config.mjs .github/workflows/ci.yml package.json tsconfig.json",
+    "build": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings && node scripts/build.mjs",
     "test": "npm run build && node --test tests/*.test.cjs",
-    "package": "npm run build && python3 scripts/package.py"
+    "package": "npm run build && python3 scripts/package.py",
+    "check": "npm run lint && npm run format:check && npm test"
   },
   "keywords": [],
   "author": "Linyueying",
   "license": "MIT",
   "type": "commonjs",
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@types/node": "^22.20.8",
+    "@types/papaparse": "^5.5.3",
     "esbuild": "^0.25.12",
+    "eslint": "^10.17.0",
+    "fake-indexeddb": "^6.2.9",
+    "globals": "^16.5.0",
+    "happy-dom": "^21.0.4",
     "obsidian": "^1.8.7",
+    "papaparse": "^5.7.2",
     "prettier": "^3.6.2",
-    "typescript": "^5.9.3"
+    "prettier-plugin-svelte": "^3.5.2",
+    "svelte": "^5.63.0",
+    "svelte-check": "^4.8.2",
+    "ts-fsrs": "^5.4.2",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.77.0"
   },
   "private": true
 }

@@ -1,9 +1,9 @@
 {
   "id": "studyflow",
   "name": "StudyFlow",
-  "version": "0.1.0-dev.1",
+  "version": "0.1.0-dev.3",
   "minAppVersion": "1.6.0",
-  "description": "Capture examples, concepts and mistakes as local Markdown with images, links and review dates.",
+  "description": "Capture study notes, retry mistakes, import vocabulary and track daily FSRS reviews in your vault.",
   "author": "Linyueying",
   "isDesktopOnly": false
 }
