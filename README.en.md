@@ -1,6 +1,6 @@
 # StudyFlow · development preview
 
-[Download 0.1.0-dev.3](downloads/studyflow-0.1.0-dev.3.zip) · [中文](README.md)
+[Download 0.1.0-dev.4](downloads/studyflow-0.1.0-dev.4.zip) · [中文](README.md)
 
 Capture an example, concept or mistake as a local Markdown file. No network requests, account, API key or companion plugin required.
 
@@ -12,6 +12,14 @@ Capture an example, concept or mistake as a local Markdown file. No network requ
 4. Choose existing topic or unit pages to link. Optional reverse updates append a link to the topic and the unit's list property. A warning identifies any page that failed to update. Keep the new note and repair only the missing link.
 
 Select, paste or drag up to 12 JPEG, PNG, GIF or WebP images per note, up to 25 MB each. Import trusted UTF-8 Markdown or text files of up to 2 MB into the body. Linked assets are not copied. Imported Markdown can interact with other installed plugins.
+
+## Import a ZIP study pack (Gaokao V6)
+
+After installing the plugin, click the archive ribbon icon or run **StudyFlow → Import ZIP study pack**. Select a trusted study pack to import immediately. Keep it zipped. Other plugins may process Markdown. Do not select an installer or a vault backup.
+
+Place UTF-8 Markdown under `03-课程笔记/`, `04-典型例题/` or `05-错题与薄弱点/`, and PNG, JPEG or WebP under `90-附件/` at the archive root. Include at least one note. Paths, links and review fields are preserved. Custom index folders may differ. Use UTF-8 names, stored or Deflate compression, up to 256 entries and 32 MiB both compressed and expanded. Update Obsidian or Android System WebView if raw Deflate is unavailable.
+
+StudyFlow checks paths, sizes, checksums and existing files before writing. Identical files are skipped. Conflicting content stops the import without replacing edits. After an interrupted write, retry to add missing files.
 
 ## Study materials and recovery
 

@@ -1,10 +1,10 @@
 # StudyFlow
 
-在 Obsidian 中录入学习资料、管理错题、批量导入生词，用 FSRS 安排复习。
+在 Obsidian 中录入学习资料、管理错题、一键导入 ZIP 资料包、批量导入生词，用 FSRS 安排复习。
 
-**0.1.0-dev.3** · MIT · 中文 / English · Desktop & mobile development preview
+**0.1.0-dev.4** · MIT · 中文 / English · Desktop & mobile development preview
 
-[下载插件 / Download](downloads/studyflow-0.1.0-dev.3.zip) · [English guide](README.en.md) · [示例](examples/fractions.md)
+[下载插件 / Download](downloads/studyflow-0.1.0-dev.4.zip) · [English guide](README.en.md) · [示例](examples/fractions.md)
 
 把一个例题、一条知识点或一次失误存成可独立阅读的 Markdown。连续录入同一章节时，下一条会沿用学科、专题和单元。
 
@@ -21,6 +21,23 @@
 ```
 
 例题与错题会把独立成行的「## 解析」「答案：…」「Solution:」之后的文字放入折叠区。手动填写答案时保留完整原文。知识点不拆分答案。错题自动生成重做任务，只有选定复习日才写入日期。
+
+## 一键导入 ZIP 资料包（高考 V6）
+
+升级时退出 Obsidian，将插件安装包内的文件覆盖到原 `.obsidian/plugins/studyflow/`，保留自己的 `data.json`。重新启用插件后，**学习资料包无需解压**。
+
+1. 点击侧栏压缩包图标，或在命令面板运行 **StudyFlow → 导入 ZIP 资料包**。
+2. 选择可信来源的资料 ZIP。选中后立即导入，其他插件可能处理导入的 Markdown。不要选择插件安装包或整库备份。
+3. 核对提示中的笔记、图片和跳过数量。例如 NaOH 资料包首次导入应有 5 篇笔记、3 张图片，再次导入应跳过 8 个文件。
+
+| ZIP 根目录（不要再套一层文件夹） | 内容 |
+| --- | --- |
+| `03-课程笔记/`、`04-典型例题/`、`05-错题与薄弱点/` | UTF-8 Markdown，可按学科分目录 |
+| `90-附件/` | PNG、JPEG、WebP 图片 |
+
+按包内原路径写入，不改写链接或复习记录。使用自定义目录时请先核对索引范围。至少包含一篇笔记，最多 256 项，压缩前后各不超过 32 MiB。支持 UTF-8 文件名、普通存储和 Deflate 压缩。若设备缺少解压支持，请更新 Obsidian 或 Android 系统 WebView。
+
+写入前检查路径、大小、校验值和已有文件。相同路径且内容相同会跳过，内容不同会停止并提示冲突路径。若写入中途出错，已导入的文件会保留，解决问题后可重新选包补齐。
 
 ## 录入方式
 

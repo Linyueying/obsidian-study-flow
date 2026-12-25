@@ -1,7 +1,7 @@
 {
   "id": "studyflow",
   "name": "StudyFlow",
-  "version": "0.1.0-dev.3",
+  "version": "0.1.0-dev.4",
   "minAppVersion": "1.6.0",
   "description": "Capture study notes, retry mistakes, import vocabulary and track daily FSRS reviews in your vault.",
   "author": "Linyueying",

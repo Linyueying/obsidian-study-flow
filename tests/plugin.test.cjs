@@ -89,6 +89,7 @@ test("built plugin registers commands and opens a contextual draft from a select
   assert.deepEqual(
     commands.map((c) => c.id),
     [
+      "import-study-zip",
       "quick-add",
       "example",
       "concept",

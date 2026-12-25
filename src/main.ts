@@ -1,3 +1,4 @@
+import { installStudyPack } from "./study-pack";
 import { Notice, Plugin } from "obsidian";
 import { type Config, loadConfig } from "./config";
 import { blank, type Draft, type Mode, modes, words } from "./model";
@@ -72,6 +73,7 @@ export default class StudyFlow extends Plugin {
     this.registerDomEvent(window, "pagehide", () => void this.drafts.flush());
     this.index = new MaterialIndex(this.app, () => this.config);
     this.index.start(this);
+    installStudyPack(this, this.config.zh);
     this.addSettingTab(new SettingsTab(this));
     this.addRibbonIcon("book-plus", "StudyFlow", () => this.launch());
     this.addCommand({

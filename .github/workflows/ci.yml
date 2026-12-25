@@ -34,3 +34,31 @@ jobs:
           name: studyflow-installer
           path: dist/studyflow-*.zip
           if-no-files-found: error
+
+  publish-dev-4:
+    needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'release 0.1.0-dev.4 - import V6 ZIP study packs'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: studyflow-installer
+          path: dist
+      - name: Check the installer and publish the development preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          zip=studyflow-0.1.0-dev.4.zip
+          unzip -q "downloads/$zip" -d reference
+          unzip -q "dist/$zip" -d dist
+          diff -qr reference/studyflow dist/studyflow
+          gh release create 0.1.0-dev.4 --target "$GITHUB_SHA" --prerelease \
+            --title "StudyFlow 0.1.0-dev.4 · 一键导入 ZIP 资料包" \
+            --notes "从侧栏或命令面板选择高考 V6 资料包。自动归档笔记与图片，跳过相同文件，遇到内容冲突停止。安装请下载 studyflow-0.1.0-dev.4.zip，保留已有 data.json。详见 README。" \
+            "dist/$zip" dist/studyflow/{main.js,manifest.json,styles.css}
