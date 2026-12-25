@@ -11,7 +11,9 @@ const {
   readHistory,
   questionParts,
   assess,
+  patchFrontMatter,
   recordReview,
+  undoReview,
   isDue,
   statistics,
   parseWords,
@@ -19,7 +21,15 @@ const {
   dateKey,
 } = loadModules({
   TFolder,
-  stringifyYaml: JSON.stringify,
+  stringifyYaml(obj) {
+    if (obj && typeof obj === "object" && Object.keys(obj).length === 1) {
+      const [k, v] = Object.entries(obj)[0];
+      if (Array.isArray(v))
+        return k + ":\n" + v.map((x) => "  - " + JSON.stringify(x)).join("\n");
+      return k + ": " + JSON.stringify(v);
+    }
+    return JSON.stringify(obj);
+  },
   parseYaml: JSON.parse,
   getFrontMatterInfo(raw) {
     return {
@@ -53,7 +63,21 @@ test("daily FSRS scheduling persists real card state, history and dates across r
     assert.equal(JSON.parse(second.card).reps, 2);
     assert.equal(JSON.parse(second.card).lapses, 1);
   }
+  const shortFirst = schedule(undefined, 1, now, {
+    shortTerm: true,
+    retention: 0.85,
+    maxInterval: 30,
+  });
+  assert.equal(JSON.parse(shortFirst.card).state, 1);
+  assert.equal(shortFirst.due, dateKey(0, now));
+  const shortNext = schedule(shortFirst.card, 3, new Date(2026, 2, 8, 12, 5), {
+    shortTerm: true,
+    retention: 0.85,
+    maxInterval: 30,
+  });
+  assert.equal(JSON.parse(shortNext.card).reps, 2);
   assert.throws(() => schedule('{"due":"bad"}', 3, now));
+  assert.throws(() => schedule("{bad-json", 3, now), /Invalid sf_card/);
   assert.throws(() => schedule(null, 3, now));
 });
 test("ungraded edits change category and mastery only; review updates the configured date", () => {
@@ -64,16 +88,18 @@ test("ungraded edits change category and mastery only; review updates the config
   assess(fm, config, row(fm), { cause: "calculation", mastery: 4 }, now);
   assert(!isDue(row(fm), dateKey(0, now)));
   assert.equal(fm.sf_cause, "calculation");
+  assert.equal(fm.status, "mastered");
   assert.equal(fm.sf_history, undefined);
   const stale = row(fm);
   assess(fm, config, stale, { grade: 2, cause: "memory" }, now);
   assert.equal(fm.sf_mastery, 2);
+  assert.equal(fm.status, "reviewing");
   assert.equal(fm.sf_cause, "memory");
   assert.equal(fm.next, readHistory(fm.sf_history)[0].due);
   assert.equal(fm.review, undefined);
   assert.throws(() => assess(fm, config, stale, { grade: 3 }, now));
 });
-test("review writes are atomic, protect concurrent edits and only reschedule the generated task", async () => {
+test("review writes are atomic, protect concurrent edits, support undo and preserve YAML comments", async () => {
   const fm = fields();
   const original =
     "---\n" +
@@ -81,11 +107,20 @@ test("review writes are atomic, protect concurrent edits and only reschedule the
     "\n---\n\nQuestion\n- [ ] Other\n- [ ] #retry Try again\n";
   let raw = original + "changed";
   const app = { vault: { process: async (f, fn) => (raw = fn(raw)) } };
+  let snapshot;
   const commit = () =>
-    recordReview(app, c, file, row(fm), original, {
-      grade: 3,
-      cause: "method",
-    });
+    recordReview(
+      app,
+      c,
+      file,
+      row(fm),
+      original,
+      {
+        grade: 3,
+        cause: "method",
+      },
+      (s) => (snapshot = s),
+    );
   await assert.rejects(commit(), /changed/);
   assert.equal(raw, original + "changed");
   raw = original;
@@ -94,6 +129,41 @@ test("review writes are atomic, protect concurrent edits and only reschedule the
   assert(raw.includes("Question\n- [ ] Other\n"));
   assert.equal(readHistory(saved.sf_history).length, 1);
   await assert.rejects(commit());
+  // Undo restores the exact original content, and rejects if modified externally.
+  const restored = await undoReview(app, c, file, snapshot);
+  assert.equal(raw, original);
+  assert.equal(restored.status, "retry");
+  await assert.rejects(undoReview(app, c, file, snapshot), /cannot undo/);
+  // Lossless YAML patching keeps comments, blank lines and untouched properties.
+  const rawYaml = [
+    "# Study note header",
+    "record: study",
+    "subject: Math",
+    "",
+    "# Keep this comment",
+    "status: retry",
+    "sf_cause: concept",
+    "custom_list:",
+    "  - alpha",
+    "  - beta",
+  ].join("\n");
+  const patched = patchFrontMatter(
+    rawYaml,
+    { status: "mastered", sf_mastery: 4, review: "2026-03-15" },
+    ["sf_cause"],
+  );
+  assert(patched.includes("# Study note header"));
+  assert(patched.includes("# Keep this comment"));
+  assert(patched.includes("custom_list:\n  - alpha\n  - beta"));
+  assert(!patched.includes("sf_cause"));
+  assert(patched.includes('status: "mastered"'));
+  assert(patched.includes('review: "2026-03-15"'));
+  const emptyFm = "---\n\n---\n\nQuestion";
+  raw = emptyFm;
+  await assert.rejects(
+    recordReview(app, c, file, row(fm), emptyFm, { grade: 3, cause: "" }),
+    /Material changed/,
+  );
 });
 test("practice separates the question, images, pitfalls and folded answer", () => {
   const d = blank(2, "Math");
@@ -107,6 +177,16 @@ test("practice separates the question, images, pitfalls and folded answer", () =
   assert.match(parts.answer, /Hint/);
   assert.match(parts.answer, /Answer/);
   assert(!parts.answer.includes("#retry"));
+  const fenced = questionParts(
+    "# T\n\n```md\n## Solution\nnot answer\n```\n\n> [!example]+ 答案与解析\n> 第一步\n> > 嵌套引用\n\n> 独立引用",
+    row(note.fm),
+  );
+  assert.match(fenced.question, /not answer/);
+  assert(!fenced.question.includes("第一步"));
+  assert.match(
+    fenced.answer,
+    /^## 答案与解析\n第一步\n> 嵌套引用\n\n> 独立引用$/,
+  );
 });
 test("dashboard counts local days, groups by subject and limits weak topics to levels below familiar", () => {
   const a = fields(),
@@ -150,6 +230,11 @@ test("vocabulary handles BOM, quoted commas, TSV, plain text and duplicates", ()
     parseWords("study 学习\nbook  书\ncat").words[0].meaning,
     "学习",
   );
+  assert.deepEqual(parseWords("cat\ndog,狗\nbook,书").words, [
+    { word: "cat", meaning: "", example: "" },
+    { word: "dog", meaning: "狗", example: "" },
+    { word: "book", meaning: "书", example: "" },
+  ]);
   assert.equal(parseWords('one,"two').error, true);
 });
 test("bulk writes are subject-specific, cancellable, retry-safe and skip failed words", async () => {
@@ -179,8 +264,12 @@ test("bulk writes are subject-specific, cancellable, retry-safe and skip failed 
     },
   };
   const items = parseWords("book,书\nbroken,破损\ncat,猫").words;
-  const run = (subject, fn = () => {}, abort = new AbortController()) =>
-    importWords(app, c, index, subject, items, fn, abort.signal);
+  const run = (
+    subject,
+    fn = () => {},
+    abort = new AbortController(),
+    subFolder = "",
+  ) => importWords(app, c, index, subject, items, fn, abort.signal, subFolder);
   const res = await run("English");
   assert.equal(res.created, 2);
   assert.equal(res.failures.length, 1);
@@ -192,8 +281,9 @@ test("bulk writes are subject-specific, cancellable, retry-safe and skip failed 
     answer: "书",
   });
   const stop = new AbortController();
-  const other = await run("Math", () => stop.abort(), stop);
+  const other = await run("Math", () => stop.abort(), stop, "Vocabulary");
   assert(other.stopped);
   assert.equal(other.created, 1);
   assert.equal(rows.length, 3);
+  assert.match(rows[2].path, /^Study\/Concepts\/Math\/Vocabulary\//);
 });

@@ -1,24 +1,32 @@
 /* StudyFlow | Capture, launcher and library. */
-body :is(.sfq-modal, .sfq-bar) {
-  --sfq-ink: #30302d;
-  --sfq-sub: #696966;
-  --sfq-bg: #fff;
-  --sfq-line: #e7e6e3;
-  --sfq-fill: #f6f6f4;
-  --sfq-blue: #166ac6;
-  --sfq-accent: #e5f1ff;
-  --sfq-warn: #ae402e;
+body :is(.sfq-modal, .sfq-bar, .sfq-view) {
+  --sfq-ink: var(--text-normal, #30302d);
+  --sfq-sub: var(--text-muted, #696966);
+  --sfq-bg: var(--background-primary, #fff);
+  --sfq-line: var(--background-modifier-border, #e7e6e3);
+  --sfq-fill: var(--background-secondary, #f6f6f4);
+  --sfq-blue: var(--text-accent, var(--interactive-accent, #166ac6));
+  --sfq-accent: color-mix(
+    in srgb,
+    var(--interactive-accent, #166ac6) 14%,
+    transparent
+  );
+  --sfq-warn: var(--text-error, #ae402e);
   color: var(--sfq-ink);
 }
-body.theme-dark :is(.sfq-modal, .sfq-bar) {
-  --sfq-ink: #f3f2ef;
-  --sfq-sub: #b6b5b2;
-  --sfq-bg: #202121;
-  --sfq-line: #40413f;
-  --sfq-fill: #2e2f2f;
-  --sfq-blue: #97c9ff;
-  --sfq-accent: #253e56;
-  --sfq-warn: #ffb19e;
+body.theme-dark :is(.sfq-modal, .sfq-bar, .sfq-view) {
+  --sfq-ink: var(--text-normal, #f3f2ef);
+  --sfq-sub: var(--text-muted, #b6b5b2);
+  --sfq-bg: var(--background-primary, #202121);
+  --sfq-line: var(--background-modifier-border, #40413f);
+  --sfq-fill: var(--background-secondary, #2e2f2f);
+  --sfq-blue: var(--text-accent, var(--interactive-accent, #97c9ff));
+  --sfq-accent: color-mix(
+    in srgb,
+    var(--interactive-accent, #97c9ff) 22%,
+    transparent
+  );
+  --sfq-warn: var(--text-error, #ffb19e);
 }
 body .sfq-bar {
   display: grid;
@@ -381,8 +389,8 @@ body .sfq-actions .sfq-reset {
   padding-inline: 7px;
 }
 body .sfq-actions .sfq-save {
-  color: white;
-  background: #176fc8;
+  color: var(--text-on-accent, #fff);
+  background: var(--interactive-accent, #176fc8);
   font-weight: 600;
 }
 body :is(.sfq-capture, .sfq-bar) button:active {
@@ -638,8 +646,8 @@ body .sfq-library button:not(:disabled):hover {
   filter: brightness(0.95);
 }
 body .sfq-library .sfq-primary {
-  background: #176fc8;
-  color: white;
+  background: var(--interactive-accent, #176fc8);
+  color: var(--text-on-accent, #fff);
 }
 .sfq-wide {
   width: 100%;
@@ -837,5 +845,82 @@ body .sfq-library .sfq-table button {
   }
   .sfq-metrics {
     gap: 5px;
+  }
+}
+
+/* Workspace ItemView & review session controls */
+body .view-content.sfq-view.sfq-library {
+  display: flex;
+  flex-direction: column;
+  padding: 16px 20px;
+  height: 100%;
+  overflow: hidden;
+  background: var(--background-primary, var(--sfq-bg));
+}
+.sfq-view .sfq-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(820px, 100%);
+  height: 100%;
+  min-height: 0;
+  margin: 0 auto;
+}
+.sfq-view .sfq-pane {
+  flex: 1 1 auto;
+  max-height: none;
+  padding: 2px 4px 24px;
+}
+.sfq-inline-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.sfq-progress {
+  font-size: 13px;
+  color: var(--sfq-sub);
+  font-variant-numeric: tabular-nums;
+}
+.sfq-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+body .sfq-library button.sfq-undo {
+  min-height: 30px;
+  padding: 4px 10px;
+  font-size: 13px;
+  background: var(--sfq-bg);
+  color: var(--sfq-blue);
+  border: 1px solid currentColor;
+  border-radius: 7px;
+  cursor: pointer;
+}
+body .sfq-library button.sfq-session-btn {
+  min-height: 32px;
+  padding: 5px 11px;
+  font-size: 13px;
+  border: 0;
+}
+.sfq-kbd {
+  display: inline-block;
+  margin-left: 5px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-family: inherit;
+  opacity: 0.78;
+  border: 1px solid currentColor;
+  line-height: 1.3;
+}
+@media (pointer: coarse), (max-width: 500px) {
+  .sfq-kbd {
+    display: none;
+  }
+  body .view-content.sfq-view.sfq-library {
+    padding: 10px 10px;
   }
 }

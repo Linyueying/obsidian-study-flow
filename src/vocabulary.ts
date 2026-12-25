@@ -16,16 +16,18 @@ export function wordKey(s: string) {
 
 export function parseWords(text: string, existing: string[] = []) {
   const source = text.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
-  const first = source.split(/\r?\n/).find((line) => line.trim()) ?? "";
-  const delimiter = first.includes("\t")
-    ? "\t"
-    : first.includes(",")
-      ? ","
-      : first.includes("，")
-        ? "，"
-        : first.includes(";")
-          ? ";"
-          : "\t";
+  const lines = source.split("\n").filter((line) => line.trim());
+  const detect = (line: string) =>
+    line.includes("\t")
+      ? "\t"
+      : line.includes(",")
+        ? ","
+        : line.includes("，")
+          ? "，"
+          : line.includes(";")
+            ? ";"
+            : "";
+  const delimiter = lines.map(detect).find(Boolean) || "\t";
   const parsed = Papa.parse<string[]>(source, {
     delimiter,
     skipEmptyLines: "greedy",
@@ -79,6 +81,7 @@ export async function importWords(
   words: Word[],
   progress: (count: number) => void,
   signal: AbortSignal,
+  subFolder = "",
 ) {
   const seen = new Set(
     index
@@ -107,7 +110,11 @@ export async function importWords(
     d.answer = [entry.meaning, entry.example].filter(Boolean).join("\n\n");
     d.date = dateKey();
     try {
-      const { note, metadata } = await save(app, c, d, { entry, names });
+      const { note, metadata } = await save(app, c, d, {
+        entry,
+        names,
+        subFolder,
+      });
       seen.add(key);
       created++;
       index.apply(note, metadata);

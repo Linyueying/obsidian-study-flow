@@ -175,6 +175,15 @@ export class MaterialIndex {
       else this.entries.delete(file.path);
       if (row || previous) this.notify();
     };
+    let closed = false;
+    plugin.register?.(() => {
+      closed = true;
+    });
+    plugin.registerEvent(
+      metadataCache.on("resolved", () => {
+        if (!closed) this.rebuild();
+      }),
+    );
     plugin.registerEvent(
       metadataCache.on("changed", (file, _data, cache) => update(file, cache)),
     );
@@ -197,5 +206,8 @@ export class MaterialIndex {
       }),
     );
     this.rebuild();
+    this.app.workspace?.onLayoutReady?.(() => {
+      if (!closed) this.rebuild();
+    });
   }
 }

@@ -95,13 +95,14 @@ test("incremental metadata, file and folder events keep the index current until 
   let config = preset();
   const index = new MaterialIndex(app, () => config);
   index.start({ registerEvent: (ref) => registered.push(ref) });
-  assert.equal(registered.length, 4);
+  assert.equal(registered.length, 5);
   assert.equal(index.snapshot().length, 0);
   let notices = 0;
   const unsubscribe = index.subscribe(() => notices++);
   const cache = { frontmatter: fm };
   caches.set(file, cache);
-  events.get("changed")(file, "", cache);
+  events.get("resolved")();
+  assert.equal(index.snapshot().length, 1);
   assert.equal(index.snapshot()[0].mode, 2);
   events.get("changed")(file, "", { frontmatter: {} });
   assert.equal(index.snapshot().length, 0);
@@ -136,4 +137,40 @@ test("incremental metadata, file and folder events keep the index current until 
   events.get("changed")(file, "", cache);
   assert.equal(index.snapshot().length, 0);
   assert.equal(notices, previous);
+});
+
+test("cold-start rebuilds on workspace layout ready and stops after unload", () => {
+  const events = new Map(),
+    files = new Map(),
+    caches = new Map(),
+    cleanups = [];
+  let layoutReady;
+  const on = (name, cb) => {
+    events.set(name, cb);
+    return name;
+  };
+  const app = {
+    vault: {
+      on,
+      getMarkdownFiles: () => [...files.values()],
+      getAbstractFileByPath: (path) => files.get(path),
+    },
+    metadataCache: { on, getFileCache: (f) => caches.get(f) },
+    workspace: { onLayoutReady: (cb) => (layoutReady = cb) },
+  };
+  const file = new TFile("cold.md");
+  files.set(file.path, file);
+  const index = new MaterialIndex(app, () => preset());
+  index.start({
+    registerEvent: () => {},
+    register: (fn) => cleanups.push(fn),
+  });
+  assert.equal(index.snapshot().length, 0);
+  caches.set(file, { frontmatter: fm });
+  layoutReady();
+  assert.equal(index.snapshot().length, 1);
+  files.clear();
+  cleanups.forEach((fn) => fn());
+  events.get("resolved")();
+  assert.equal(index.snapshot().length, 1);
 });

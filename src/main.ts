@@ -1,41 +1,57 @@
 import { installStudyPack } from "./study-pack";
 import { Notice, Plugin } from "obsidian";
-import { type Config, vaultConfig } from "./config";
+import { CONFIG_VERSION, type Config, vaultConfig } from "./config";
 import { blank, type Draft, type Mode, modes, words } from "./model";
 import { context, repairLinks } from "./store";
 import { DraftStore } from "./drafts";
 import { MaterialIndex } from "./library";
-import { LibraryModal } from "./ui/library-modal";
+import { type Page, STUDYFLOW_VIEW, StudyFlowView } from "./ui/library-view";
 import { CaptureModal } from "./ui/capture";
 import { btn, msg } from "./ui/controls";
 import { SettingsTab } from "./ui/settings";
 
+function isFutureConfig(raw: unknown) {
+  return (
+    typeof raw === "object" &&
+    raw !== null &&
+    !Array.isArray(raw) &&
+    "schemaVersion" in raw &&
+    typeof (raw as Record<string, unknown>).schemaVersion === "number" &&
+    ((raw as Record<string, unknown>).schemaVersion as number) > CONFIG_VERSION
+  );
+}
+
 export default class StudyFlow extends Plugin {
   config!: Config;
+  configError?: string;
   draft?: Draft;
   drafts!: DraftStore;
   index!: MaterialIndex;
-  library?: LibraryModal;
+  library?: StudyFlowView;
   active?: CaptureModal;
   writing = false;
   async onload() {
     const v = this.app.vault;
     const zh = navigator.language.startsWith("zh");
+    const raw = await this.loadData();
     try {
       this.config = vaultConfig(
-        await this.loadData(),
+        raw,
         zh,
         (path) => !!v.getAbstractFileByPath(path),
       );
     } catch (error) {
       new Notice(
         msg(zh)(
-          "StudyFlow 无法读取设置。请备份并检查插件的 data.json，或安装兼容版本后重新加载。",
-          "StudyFlow could not load settings. Back up and check the plugin’s data.json or install a compatible version, then reload.",
+          "StudyFlow 无法读取设置。请备份并检查插件的 data.json，或在设置页恢复预设后重新加载。",
+          "StudyFlow could not load settings. Back up and check the plugin’s data.json, or reset in Settings and reload.",
         ),
         10000,
       );
-      throw error;
+      if (isFutureConfig(raw)) throw error;
+      this.configError = error instanceof Error ? error.message : String(error);
+      this.addSettingTab(new SettingsTab(this, zh));
+      return;
     }
     const t = msg(this.config.zh);
     this.drafts = new DraftStore((problem) => {
@@ -74,6 +90,7 @@ export default class StudyFlow extends Plugin {
     this.index = new MaterialIndex(this.app, () => this.config);
     this.index.start(this);
     installStudyPack(this, () => this.config);
+    this.registerView(STUDYFLOW_VIEW, (leaf) => new StudyFlowView(leaf, this));
     this.addSettingTab(new SettingsTab(this));
     this.addRibbonIcon("book-plus", "StudyFlow", () => this.launch());
     this.addCommand({
@@ -101,12 +118,7 @@ export default class StudyFlow extends Plugin {
       ["dashboard", t("学习仪表盘", "Study dashboard")],
       ["vocabulary", t("批量导入生词", "Import vocabulary")],
     ] as const) {
-      const callback = () => {
-        if (!this.library && !this.writing) {
-          this.library = new LibraryModal(this, id);
-          this.library.open();
-        }
-      };
+      const callback = () => void this.openWorkspace(id);
       this.addCommand({ id, name, callback });
       if (id === "dashboard")
         this.addRibbonIcon("chart-column", "StudyFlow · " + name, callback);
@@ -140,30 +152,70 @@ export default class StudyFlow extends Plugin {
     this.registerMarkdownPostProcessor((elRoot, ctx) => {
       const path = ctx.sourcePath;
       if (!context(this.config, path).show) return;
+      const makeBar = (doc: Document) => {
+        const bar = doc.createElement("div");
+        bar.className = "sfq-bar";
+        modes.forEach((i) =>
+          btn(
+            bar,
+            this.config.zh
+              ? ["加例题", "记知识点", "记错题"][i]
+              : words(false)[i],
+            () => this.launch(i, path),
+            "sfq-t" + i,
+            ["book-open", "lightbulb", "circle-alert"][i],
+          ),
+        );
+        return bar;
+      };
       const h = elRoot.querySelector("h1");
-      if (!h || h.nextElementSibling?.classList.contains("sfq-bar")) return;
-      const bar = h.ownerDocument.createElement("div");
-      bar.className = "sfq-bar";
-      modes.forEach((i) =>
-        btn(
-          bar,
-          this.config.zh
-            ? ["加例题", "记知识点", "记错题"][i]
-            : words(false)[i],
-          () => this.launch(i, path),
-          "sfq-t" + i,
-          ["book-open", "lightbulb", "circle-alert"][i],
-        ),
-      );
-      h.after(bar);
+      if (h) {
+        if (h.nextElementSibling?.classList.contains("sfq-bar")) return;
+        h.after(makeBar(h.ownerDocument));
+        return;
+      }
+      const info = ctx.getSectionInfo?.(elRoot);
+      const container = elRoot.closest?.(".markdown-preview-sizer") ?? elRoot;
+      if (
+        info &&
+        info.lineStart === 0 &&
+        !container.querySelector(".sfq-bar") &&
+        !container.querySelector("h1")
+      ) {
+        elRoot.prepend(makeBar(elRoot.ownerDocument));
+      }
     });
     this.register(() => {
       document.querySelectorAll(".sfq-bar").forEach((e) => e.remove());
-      this.library?.close();
+      const activeDoc = (globalThis as { activeDocument?: Document })
+        .activeDocument;
+      if (activeDoc && activeDoc !== document)
+        activeDoc.querySelectorAll(".sfq-bar").forEach((e) => e.remove());
+      this.library = undefined;
       this.active?.close();
       this.drafts.close();
       this.draft = undefined;
     });
+  }
+  async openWorkspace(page: Page) {
+    if (this.writing) return;
+    const existing = this.app.workspace.getLeavesOfType(STUDYFLOW_VIEW)[0];
+    if (existing) {
+      await this.app.workspace.revealLeaf(existing);
+      if (existing.view instanceof StudyFlowView) {
+        this.library = existing.view;
+        existing.view.navigate(page);
+      }
+      return;
+    }
+    const leaf = this.app.workspace.getLeaf("tab");
+    await leaf.setViewState({
+      type: STUDYFLOW_VIEW,
+      active: true,
+      state: { page },
+    });
+    await this.app.workspace.revealLeaf(leaf);
+    if (leaf.view instanceof StudyFlowView) this.library = leaf.view;
   }
   launch(mode: Mode = 0, path?: string, text = "") {
     if (this.writing || this.active) return;

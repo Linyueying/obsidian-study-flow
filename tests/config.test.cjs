@@ -59,7 +59,25 @@ test("damaged settings and unsupported versions are rejected before use", () => 
     { last: 42 },
     { legacy: "true" },
     { zh: [] },
+    { ...preset(), fsrs: null },
+    {
+      ...preset(),
+      fsrs: { retention: 0.5, shortTerm: false, fuzz: false, maxInterval: 365 },
+    },
+    {
+      ...preset(),
+      fsrs: { retention: 0.9, shortTerm: false, fuzz: false, maxInterval: 0 },
+    },
+    {
+      ...preset(),
+      fsrs: { retention: 0.9, shortTerm: "yes", fuzz: false, maxInterval: 365 },
+    },
   ]) {
     assert.throws(() => loadConfig(raw, false, false), { name: "Error" });
   }
+  const customFsrs = {
+    ...preset(),
+    fsrs: { retention: 0.85, shortTerm: true, fuzz: true, maxInterval: 180 },
+  };
+  assert.deepEqual(loadConfig(customFsrs, false, false), customFsrs);
 });

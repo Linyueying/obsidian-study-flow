@@ -19,12 +19,38 @@ export function hasContent(d: Draft) {
     d.source ||
     d.date ||
     d.cause ||
-    d.images.length
+    d.images.length ||
+    d.answerImages.length
   );
 }
 
-function restore(fields: unknown, photos: unknown) {
-  if (fields === undefined && photos === undefined)
+function restorePhotos(photos: unknown, limit: number) {
+  const out: { file: File; ext: string }[] = [];
+  if (!Array.isArray(photos)) return out;
+  for (const photo of photos.slice(0, limit)) {
+    const blob = photo?.blob;
+    if (
+      !(blob instanceof Blob) ||
+      !blob.size ||
+      blob.size > maxBytes ||
+      typeof photo.name !== "string" ||
+      !Object.prototype.hasOwnProperty.call(imageTypes, blob.type)
+    )
+      continue;
+    out.push({
+      file: new File([blob], photo.name, { type: blob.type }),
+      ext: imageTypes[blob.type],
+    });
+  }
+  return out;
+}
+
+function restore(fields: unknown, photos: unknown, answerPhotos: unknown) {
+  if (
+    fields === undefined &&
+    photos === undefined &&
+    answerPhotos === undefined
+  )
     return { draft: undefined, damaged: false };
   const bad = { draft: undefined, damaged: true };
   if (!fields || typeof fields !== "object") return bad;
@@ -49,26 +75,18 @@ function restore(fields: unknown, photos: unknown) {
   }
   if (typeof data.cause === "string") draft.cause = data.cause;
   if (typeof data.backlinks === "boolean") draft.backlinks = data.backlinks;
-  if (Array.isArray(photos)) {
-    for (const photo of photos.slice(0, maxImages)) {
-      const blob = photo?.blob;
-      if (
-        !(blob instanceof Blob) ||
-        !blob.size ||
-        blob.size > maxBytes ||
-        typeof photo.name !== "string" ||
-        !Object.prototype.hasOwnProperty.call(imageTypes, blob.type)
-      )
-        continue;
-      draft.images.push({
-        file: new File([blob], photo.name, { type: blob.type }),
-        ext: imageTypes[blob.type],
-      });
-    }
-  }
+  draft.images = restorePhotos(photos, maxImages);
+  draft.answerImages = restorePhotos(
+    answerPhotos,
+    Math.max(0, maxImages - draft.images.length),
+  );
+  const expectedAnswers =
+    typeof data.answerCount === "number" ? data.answerCount : 0;
   return {
     draft: hasContent(draft) ? draft : undefined,
-    damaged: draft.images.length !== data.count,
+    damaged:
+      draft.images.length !== data.count ||
+      draft.answerImages.length !== expectedAnswers,
   };
 }
 
@@ -77,6 +95,7 @@ function restore(fields: unknown, photos: unknown) {
 export class DraftStore {
   private db?: IDBDatabase;
   private lastFiles?: File[];
+  private lastAnswerFiles?: File[];
   private timer?: ReturnType<typeof setTimeout>;
   private pending?: Draft;
   private warned = false;
@@ -107,9 +126,14 @@ export class DraftStore {
       const tx = this.db.transaction("draft");
       const store = tx.objectStore("draft");
       const fields = store.get("fields"),
-        images = store.get("images");
+        images = store.get("images"),
+        answerImages = store.get("answerImages");
       await completed(tx);
-      const { draft, damaged } = restore(fields.result, images.result);
+      const { draft, damaged } = restore(
+        fields.result,
+        images.result,
+        answerImages.result,
+      );
       if (damaged) this.warn("damaged");
       return draft;
     } catch {
@@ -142,13 +166,23 @@ export class DraftStore {
       const tx = this.db.transaction("draft", "readwrite");
       const store = tx.objectStore("draft");
       let files: File[] | undefined;
+      let answerFiles: File[] | undefined;
       try {
         if (clear) {
           store.clear();
           this.lastFiles = undefined;
+          this.lastAnswerFiles = undefined;
         } else {
-          const { images, ...fields } = d;
-          store.put({ ...fields, version: 1, count: images.length }, "fields");
+          const { images, answerImages = [], ...fields } = d;
+          store.put(
+            {
+              ...fields,
+              version: 1,
+              count: images.length,
+              answerCount: answerImages.length,
+            },
+            "fields",
+          );
           files = images.map((i) => i.file);
           if (
             this.lastFiles?.length !== files.length ||
@@ -163,16 +197,34 @@ export class DraftStore {
               "images",
             );
           }
+          answerFiles = answerImages.map((i) => i.file);
+          if (
+            this.lastAnswerFiles?.length !== answerFiles.length ||
+            answerFiles.some((file, i) => file !== this.lastAnswerFiles?.[i])
+          ) {
+            this.lastAnswerFiles = undefined;
+            store.put(
+              answerFiles.map((file) => ({
+                name: file.name,
+                blob: file.slice(0, file.size, file.type),
+              })),
+              "answerImages",
+            );
+          }
         }
       } catch (error) {
         tx.abort();
         throw error;
       }
       await completed(tx);
-      if (revision === this.revision) this.lastFiles = files;
+      if (revision === this.revision) {
+        this.lastFiles = files;
+        this.lastAnswerFiles = answerFiles;
+      }
       this.warned = false;
     } catch {
       this.lastFiles = undefined;
+      this.lastAnswerFiles = undefined;
       if (!this.warned || clear) this.warn(clear ? "clear" : "write");
       this.warned = true;
     }

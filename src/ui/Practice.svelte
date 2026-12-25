@@ -16,8 +16,16 @@
     causeLabel,
     recordReview,
     questionParts,
+    type ReviewSnapshot,
   } from "../review";
   import { msg } from "./controls";
+
+  export interface PracticeResult {
+    message: string;
+    grade?: 1 | 2 | 3 | 4;
+    file?: TFile;
+    snapshot?: ReviewSnapshot;
+  }
 
   let {
     owner,
@@ -25,12 +33,22 @@
     back,
     done,
     openNote,
+    position,
+    onSkip,
+    notice = "",
+    canUndo = false,
+    onUndo,
   }: {
     owner: StudyFlow;
     row: Material;
     back: () => void;
-    done: (message: string) => void;
+    done: (result: PracticeResult) => void;
     openNote: (path: string) => void;
+    position?: { current: number; total: number; done: number };
+    onSkip?: () => void;
+    notice?: string;
+    canUndo?: boolean;
+    onUndo?: () => void;
   } = $props();
   const c = $derived(owner.config),
     t = $derived(msg(c.zh));
@@ -60,6 +78,35 @@
         );
       })
       .catch((e) => (error = String(e)));
+
+    function onKeydown(e: KeyboardEvent) {
+      if (busy || !parts || e.isComposing || e.altKey) return;
+      const el = e.target as HTMLElement | null;
+      const tag = el?.tagName;
+      const editing =
+        tag === "TEXTAREA" ||
+        tag === "INPUT" ||
+        tag === "SELECT" ||
+        !!el?.isContentEditable;
+      if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+        if (!revealed) {
+          e.preventDefault();
+          revealed = true;
+        }
+        return;
+      }
+      if (editing || e.ctrlKey || e.metaKey) return;
+      if (!revealed && (e.code === "Space" || e.key === "Enter")) {
+        if (tag === "BUTTON" || tag === "A") return;
+        e.preventDefault();
+        revealed = true;
+      } else if (revealed && ["1", "2", "3", "4"].includes(e.key)) {
+        e.preventDefault();
+        void commit(Number(e.key) as 1 | 2 | 3 | 4);
+      }
+    }
+    window.addEventListener("keydown", onKeydown);
+    return () => window.removeEventListener("keydown", onKeydown);
   });
   function markdown(node: HTMLElement, text: string) {
     const component = new Component();
@@ -76,18 +123,31 @@
   async function commit(grade?: 1 | 2 | 3 | 4) {
     if (!parts || busy || owner.writing) return;
     busy = owner.writing = true;
+    error = "";
     try {
-      const fm = await recordReview(owner.app, c, file, row, raw, {
-        cause,
-        mastery,
-        grade,
-      });
+      let snapshot: ReviewSnapshot | undefined;
+      const fm = await recordReview(
+        owner.app,
+        c,
+        file,
+        row,
+        raw,
+        {
+          cause,
+          mastery,
+          grade,
+        },
+        (snap) => (snapshot = snap),
+      );
       owner.index.apply(file, fm);
-      done(
-        grade
+      done({
+        message: grade
           ? t("已记录 · 下次复习 ", "Recorded · Next review ") + fm[c.keys[6]]
           : t("已更新掌握程度和分类", "Updated mastery and category"),
-      );
+        grade,
+        file,
+        snapshot,
+      });
     } catch (e) {
       error = String(e);
     } finally {
@@ -97,11 +157,32 @@
 </script>
 
 <div class="sfq-summary">
-  <button disabled={busy} onclick={back}>‹ {t("返回", "Back")}</button>
+  <div class="sfq-inline-actions">
+    <button disabled={busy} onclick={back}>‹ {t("返回", "Back")}</button>
+    {#if onSkip && position && position.total > 1}
+      <button disabled={busy} onclick={onSkip}>{t("跳过", "Skip")}</button>
+    {/if}
+  </div>
+  {#if position && position.total > 1}
+    <span class="sfq-progress" role="status">
+      {position.current} / {position.total} · {t("已完成", "Done")}
+      {position.done}
+    </span>
+  {/if}
   <button disabled={busy} onclick={() => openNote(row.path)}
     >{t("打开原笔记", "Open note")} ↗</button
   >
 </div>
+{#if notice || canUndo}
+  <div class="sfq-success sfq-banner" role="status">
+    <span>{notice}</span>
+    {#if canUndo && onUndo}
+      <button class="sfq-undo" disabled={busy} onclick={onUndo}
+        >{t("撤销上次评分", "Undo last")}</button
+      >
+    {/if}
+  </div>
+{/if}
 <p class="sfq-muted">{row.subject} · {row.word || row.title}</p>
 {#if error}<p class="sfq-error" role="alert">{error}</p>{/if}
 {#if parts}
@@ -113,8 +194,8 @@
   <textarea
     rows="3"
     placeholder={t(
-      "先独立作答（仅本次练习可见）",
-      "Try first. Your working is temporary.",
+      "先独立作答（仅本次练习可见，Ctrl/Cmd+Enter 查看答案）",
+      "Try first (temporary, Ctrl/Cmd+Enter to reveal)",
     )}
     aria-label={t("我的作答", "My attempt")}
     bind:value={attempt}
@@ -123,7 +204,8 @@
     <button class="sfq-primary sfq-wide" onclick={() => (revealed = true)}
       >{parts.answer
         ? t("查看答案并评分", "Reveal and rate")
-        : t("完成自测并评分", "Rate my recall")}</button
+        : t("完成自测并评分", "Rate my recall")}
+      <kbd class="sfq-kbd">Space</kbd></button
     >
   {:else}
     {#if parts.answer}
@@ -136,14 +218,15 @@
     {/if}
     <p class="sfq-muted">
       {t(
-        "按本次回忆情况评分，FSRS 会更新掌握程度并安排下次复习。",
-        "Rate recall to update mastery and schedule the next review with FSRS.",
+        "按本次回忆情况评分（快捷键 1–4），FSRS 会更新掌握程度并安排下次复习。",
+        "Rate recall (keys 1–4) to update mastery and schedule the next review with FSRS.",
       )}
     </p>
     <div class="sfq-grades">
       {#each grades as grade}<button
           disabled={busy}
-          onclick={() => commit(grade)}>{ratings(c.zh)[grade - 1]}</button
+          onclick={() => commit(grade)}
+          >{ratings(c.zh)[grade - 1]} <kbd class="sfq-kbd">{grade}</kbd></button
         >{/each}
     </div>
   {/if}

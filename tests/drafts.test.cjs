@@ -26,6 +26,9 @@ function draft() {
     file: new File([s], s + ".png", { type: "image/png" }),
     ext: "png",
   }));
+  d.answerImages = [
+    { file: new File(["sol"], "sol.png", { type: "image/png" }), ext: "png" },
+  ];
   return d;
 }
 
@@ -40,12 +43,20 @@ test("pending draft flushes on close with ordered binary images, options and fie
   store.close();
   const next = new DraftStore(assert.fail);
   const recovered = await next.open(app);
-  assert.deepEqual({ ...recovered, images: [] }, { ...d, images: [] });
+  assert.deepEqual(
+    { ...recovered, images: [], answerImages: [] },
+    { ...d, images: [], answerImages: [] },
+  );
   assert.deepEqual(
     await Promise.all(recovered.images.map((i) => i.file.text())),
     ["one", "two"],
   );
   assert.equal(recovered.images[1].file.name, "two.png");
+  assert.deepEqual(
+    await Promise.all(recovered.answerImages.map((i) => i.file.text())),
+    ["sol"],
+  );
+  assert.equal(recovered.answerImages[0].file.name, "sol.png");
   const other = new DraftStore(assert.fail);
   assert.equal(await other.open(vault()), undefined);
   next.close();

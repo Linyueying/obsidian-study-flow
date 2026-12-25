@@ -25,8 +25,10 @@ test("V6 ZIP command validates before writing, imports attachments first and pro
       this.path = path;
     }
   }
+  class TFolder {}
   const { installStudyPack } = loadModules({
     TFile,
+    TFolder,
     Notice: class {
       constructor(s) {
         notice = s;
@@ -92,6 +94,25 @@ test("V6 ZIP command validates before writing, imports attachments first and pro
   assert.deepEqual(plan.conflict, [note]);
   assert.equal(files.size, 1);
   assert.equal(files.get(note).toString(), "edited");
+  config.zh = false;
+  await run(pack("03-课程笔记/../x.md"));
+  assert.match(notice, /Invalid path/);
+  const multiZip = new Blob([
+    execFileSync("python3", [
+      "-c",
+      `
+import io,zipfile
+b=io.BytesIO()
+with zipfile.ZipFile(b,"w") as z:
+ z.writestr("03-课程笔记/化学/a.md","A",compress_type=zipfile.ZIP_DEFLATED)
+ z.writestr("03-课程笔记/化学/b.md","B",compress_type=zipfile.ZIP_DEFLATED)
+import sys; sys.stdout.buffer.write(b.getvalue())`,
+    ]),
+  ]);
+  files.clear();
+  files.set("03-课程笔记/化学", Buffer.from("file-blocking-folder"));
+  await run(multiZip);
+  assert.deepEqual(plan.conflict, ["03-课程笔记/化学"]);
 });
 
 const { subjectPreset, preset, mapPack } = loadModules();
@@ -135,4 +156,103 @@ test("ZIP maps each subject to configured folders and rejects unassigned images 
     ["练习/02-物理/a.md", "05-英语/错题与薄弱点/b.md", "图片/02-物理/a.png"],
   );
   assert.throws(() => mapPack([...notes, entry("90-附件/a.png")], c));
+  // Custom subjects beyond the 5 classic Gaokao subjects and general English packs.
+  const bioCfg = subjectPreset();
+  bioCfg.subjects = [...bioCfg.subjects, "生物"];
+  assert.deepEqual(
+    mapPack(
+      [entry("06-生物/课程笔记/细胞.md"), entry("90-附件/生物/cell.png")],
+      bioCfg,
+    ).map((x) => x.path),
+    ["生物/课程笔记/细胞.md", "90-附件/生物/cell.png"],
+  );
+  const genCfg = preset(false, false);
+  assert.deepEqual(
+    mapPack(
+      [entry("Study/Concepts/Math/Limits.md"), entry("Study/Images/g.png")],
+      genCfg,
+    ).map((x) => x.path),
+    ["Study/Concepts/Math/Limits.md", "Study/Images/g.png"],
+  );
+});
+
+test("ZIP importer ignores OS junk, unwraps outer folder, supports general packs and rolls back on failure", async (t) => {
+  let pick, input, notice;
+  class TFile {
+    constructor(path) {
+      this.path = path;
+    }
+  }
+  class TFolder {}
+  const { installStudyPack, preset: makePreset } = loadModules({
+    TFile,
+    TFolder,
+    Notice: class {
+      constructor(s) {
+        notice = s;
+      }
+    },
+  });
+  const files = new Map(),
+    dirs = new Set();
+  let failOnNote = false;
+  const vault = {
+    adapter: { exists: async (p) => files.has(p) || dirs.has(p) },
+    getAbstractFileByPath: (p) => (files.has(p) ? new TFile(p) : null),
+    readBinary: async (f) => files.get(f.path),
+    createFolder: async (p) => dirs.add(p),
+    createBinary: async (p, b) => {
+      files.set(p, Buffer.from(b));
+      return new TFile(p);
+    },
+    create: async (p, s) => {
+      if (failOnNote) throw Error("disk full");
+      files.set(p, Buffer.from(s));
+      return new TFile(p);
+    },
+    trash: async (f) => files.delete(f.path),
+  };
+  global.document = { createElement: () => (input = { click() {} }) };
+  t.after(() => delete global.document);
+  const config = makePreset(false, false);
+  installStudyPack(
+    {
+      app: { vault },
+      addCommand: (c) => (pick = c.callback),
+      addRibbonIcon() {},
+    },
+    () => config,
+    async () => true,
+  );
+  const wrappedZip = new Blob([
+    execFileSync("python3", [
+      "-c",
+      `
+import io,sys,zipfile
+b=io.BytesIO()
+with zipfile.ZipFile(b,"w") as z:
+ z.writestr("__MACOSX/._x","junk")
+ z.writestr("my-pack/.DS_Store","junk")
+ z.writestr("my-pack/Study/Concepts/Math/Limits.md","Calc",compress_type=zipfile.ZIP_DEFLATED)
+ z.writestr("my-pack/Study/Images/pic.png",bytes([1,2,3]))
+sys.stdout.buffer.write(b.getvalue())`,
+    ]),
+  ]);
+  pick();
+  input.files = [wrappedZip];
+  await input.onchange();
+  assert.deepEqual(
+    [...files.keys()],
+    ["Study/Images/pic.png", "Study/Concepts/Math/Limits.md"],
+  );
+  assert.match(notice, /Imported 2 files/);
+  // Rollback cleans up already-written image when note write fails midway.
+  files.clear();
+  dirs.clear();
+  failOnNote = true;
+  pick();
+  input.files = [wrappedZip];
+  await input.onchange();
+  assert.equal(files.size, 0);
+  assert.match(notice, /Rolled back partial writes/);
 });

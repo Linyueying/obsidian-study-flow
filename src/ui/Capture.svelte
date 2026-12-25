@@ -15,15 +15,20 @@
   let d = $state<Draft>(
     untrack(() => ({
       ...modal.d,
+      answerImages: modal.d.answerImages ?? [],
       backlinks: modal.d.backlinks ?? modal.cfg.backlinks,
     })),
   );
   let busy = $state(false),
     armed = $state(false),
-    answerOpen = $state(false),
+    answerOpen = $state(untrack(() => (modal.d.answerImages?.length ?? 0) > 0)),
     moreOpen = $state(false);
   let timer: ReturnType<typeof setTimeout>;
-  let sc: HTMLDivElement, pictures: HTMLInputElement, doc: HTMLInputElement;
+  let sc: HTMLDivElement,
+    pictures: HTMLInputElement,
+    answerPictures: HTMLInputElement,
+    answerBox: HTMLDetailsElement,
+    doc: HTMLInputElement;
   const topics = $derived(choices(modal.app, c.folders.topics, d.subject));
   const units = $derived(choices(modal.app, c.folders.units, d.subject));
   const groups = $derived([
@@ -49,6 +54,7 @@
     modal.sync({
       ...d,
       images: d.images.map(({ file, ext }) => ({ file, ext })),
+      answerImages: d.answerImages.map(({ file, ext }) => ({ file, ext })),
     });
   }
   $effect(() => sync());
@@ -88,7 +94,10 @@
       lock(false);
     }
   }
-  function add(files: FileList | null | undefined) {
+  function add(
+    files: FileList | null | undefined,
+    target: "images" | "answerImages" = "images",
+  ) {
     if (busy || !files) return;
     let skipped = false;
     for (const file of files) {
@@ -97,12 +106,12 @@
         typeof ext !== "string" ||
         !file.size ||
         file.size > maxBytes ||
-        d.images.length >= maxImages
+        d.images.length + d.answerImages.length >= maxImages
       ) {
         skipped = true;
         continue;
       }
-      d.images.push({ file, ext });
+      d[target].push({ file, ext });
     }
     if (skipped)
       new Notice(
@@ -138,6 +147,13 @@
   }
   onMount(() => {
     const root = modal.contentEl;
+    function inAnswer(target: EventTarget | null) {
+      return !!(
+        answerBox &&
+        target instanceof Node &&
+        answerBox.contains(target)
+      );
+    }
     function key(e: KeyboardEvent) {
       if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !e.isComposing) {
         e.preventDefault();
@@ -147,7 +163,10 @@
     function paste(e: ClipboardEvent) {
       if (e.clipboardData?.files.length) {
         e.preventDefault();
-        add(e.clipboardData.files);
+        add(
+          e.clipboardData.files,
+          inAnswer(e.target) ? "answerImages" : "images",
+        );
       }
     }
     function over(e: DragEvent) {
@@ -155,7 +174,10 @@
     }
     function drop(e: DragEvent) {
       e.preventDefault();
-      add(e.dataTransfer?.files);
+      add(
+        e.dataTransfer?.files,
+        inAnswer(e.target) ? "answerImages" : "images",
+      );
     }
     root.addEventListener("keydown", key);
     root.addEventListener("paste", paste);
@@ -227,8 +249,19 @@
     accept="image/jpeg,image/png,image/webp,image/gif"
     bind:this={pictures}
     onchange={() => {
-      add(pictures.files);
+      add(pictures.files, "images");
       pictures.value = "";
+    }}
+  />
+  <input
+    class="sfq-file"
+    type="file"
+    multiple
+    accept="image/jpeg,image/png,image/webp,image/gif"
+    bind:this={answerPictures}
+    onchange={() => {
+      add(answerPictures.files, "answerImages");
+      answerPictures.value = "";
     }}
   />
   <input
@@ -254,13 +287,15 @@
       {/each}
     </div>
   {/if}
-  <details class="sfq-group" bind:open={answerOpen}>
+  <details class="sfq-group" bind:this={answerBox} bind:open={answerOpen}>
     <summary
       >{d.mode === 1
         ? t("补充", "Details")
         : auto
           ? t("已识别解析 · 自动折叠", "Detected solution · folded")
-          : t("答案与解析", "Solution")}</summary
+          : t("答案与解析", "Solution")}{d.answerImages.length
+        ? ` · ${d.answerImages.length}${t(" 图", " img")}`
+        : ""}</summary
     >
     {#if auto}<div class="sfq-extracted">{auto}</div>{/if}
     <label class="sfq-field"
@@ -271,6 +306,32 @@
         )}</span
       ><textarea rows="3" bind:value={d.answer}></textarea></label
     >
+    <div class="sfq-tools">
+      <button onclick={() => answerPictures.click()}
+        ><span class="sfq-icon" {@attach (node) => icon(node, "image-plus")}
+        ></span>{d.mode === 1
+          ? t("添加补充图片", "Detail images")
+          : t("添加解析图片", "Solution images")}</button
+      >
+    </div>
+    {#if d.answerImages.length}
+      <div class="sfq-thumbs">
+        {#each d.answerImages as image, i (image)}
+          <div class="sfq-pic">
+            <img
+              {@attach (node) => preview(node, image.file)}
+              alt={image.file.name}
+            />
+            <button
+              aria-label={t("移除解析图片", "Remove solution image") +
+                " " +
+                (i + 1)}
+              onclick={() => d.answerImages.splice(i, 1)}>×</button
+            >
+          </div>
+        {/each}
+      </div>
+    {/if}
   </details>
   <details class="sfq-group" bind:open={moreOpen}>
     <summary

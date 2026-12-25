@@ -20,6 +20,7 @@ export function blank(mode: Mode, subject = "", topic = "", unit = "") {
     date: "",
     backlinks: undefined as boolean | undefined,
     images: [] as { file: File; ext: string }[],
+    answerImages: [] as { file: File; ext: string }[],
   };
 }
 export type Draft = ReturnType<typeof blank>;
@@ -57,13 +58,22 @@ export function splitAnswer(d: Draft) {
     let fence = "";
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i],
-        marker = line.match(/^\s*([\x60]{3,}|~{3,})/);
-      if (marker) {
-        if (!fence) fence = marker[1][0];
-        else if (marker[1][0] === fence) fence = "";
+        open = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+      if (fence) {
+        if (
+          open &&
+          open[1][0] === fence[0] &&
+          open[1].length >= fence.length &&
+          !/\S/.test(open[2])
+        )
+          fence = "";
         continue;
       }
-      if (!i || fence) continue;
+      if (open && (open[1][0] === "~" || !open[2].includes("`"))) {
+        fence = open[1];
+        continue;
+      }
+      if (!i) continue;
       const match = line.match(
         /^\s*(?:#{1,6}\s*|\*\*)?(答案与解析|答案及解析|参考答案|答案|解析|解答|answer|solution|explanation)(?:\*\*)?\s*(?:[：:]\s*(?:\*\*)?(.*)|$)/i,
       );
@@ -79,7 +89,13 @@ export function splitAnswer(d: Draft) {
   }
   return { body, answer };
 }
-export function render(c: Config, d: Draft, title: string, images: string[]) {
+export function render(
+  c: Config,
+  d: Draft,
+  title: string,
+  images: string[],
+  answerImages: string[] = [],
+) {
   const [record, subject, kind, status, topic, unit, date, source] = c.keys;
   const fm: Record<string, string | string[]> = {
     [record]: c.values[0],
@@ -104,14 +120,17 @@ export function render(c: Config, d: Draft, title: string, images: string[]) {
         "\n\n" +
         d.thought.trim(),
     );
-  if (answer)
+  const answerBody = [answer, ...answerImages.map((n) => "![[" + n + "]]")]
+    .filter(Boolean)
+    .join("\n\n");
+  if (answerBody)
     blocks.push(
       d.mode === 1
-        ? "## " + (c.zh ? "补充" : "Details") + "\n\n" + answer
+        ? "## " + (c.zh ? "补充" : "Details") + "\n\n" + answerBody
         : "> [!example]- " +
             (c.zh ? "答案与解析" : "Solution") +
             "\n" +
-            answer
+            answerBody
               .split("\n")
               .map((x) => "> " + x)
               .join("\n"),

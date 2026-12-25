@@ -6,7 +6,12 @@ import {
   type TFile,
 } from "obsidian";
 import { fsrs, createEmptyCard, type CardInput, type Grade } from "ts-fsrs";
-import type { Config } from "./config";
+import {
+  defaultFsrs,
+  fsrsConfig,
+  type Config,
+  type FsrsOptions,
+} from "./config";
 import type { Material } from "./library";
 import { dateKey } from "./model";
 
@@ -76,17 +81,18 @@ export function readHistory(value: unknown): ReviewEvent[] {
   return result;
 }
 
-const scheduler = fsrs({
-  enable_fuzz: false,
-  enable_short_term: false,
-  request_retention: 0.9,
-});
 function readCard(value: unknown, now: Date): CardInput {
   if (value === undefined) return createEmptyCard(now);
   if (typeof value === "string") {
-    const card = JSON.parse(value) as CardInput;
+    let card: CardInput;
+    try {
+      card = JSON.parse(value) as CardInput;
+    } catch {
+      throw Error("Invalid sf_card");
+    }
     if (
       card &&
+      typeof card === "object" &&
       [
         card.stability,
         card.difficulty,
@@ -96,7 +102,7 @@ function readCard(value: unknown, now: Date): CardInput {
         card.reps,
         card.lapses,
       ].every((n) => Number.isFinite(n) && n >= 0) &&
-      card.state === 2 &&
+      [0, 1, 2, 3].includes(card.state as number) &&
       Number.isFinite(Date.parse(String(card.due))) &&
       Number.isFinite(Date.parse(String(card.last_review)))
     )
@@ -105,8 +111,20 @@ function readCard(value: unknown, now: Date): CardInput {
   throw Error("Invalid sf_card");
 }
 
-export function schedule(value: unknown, grade: Grade, now: Date) {
+export function schedule(
+  value: unknown,
+  grade: Grade,
+  now: Date,
+  options: Partial<FsrsOptions> = {},
+) {
   if (!grades.includes(grade)) throw Error("Invalid rating");
+  const opts = { ...defaultFsrs, ...options };
+  const scheduler = fsrs({
+    enable_fuzz: opts.fuzz,
+    enable_short_term: opts.shortTerm,
+    request_retention: opts.retention,
+    maximum_interval: opts.maxInterval,
+  });
   const card = scheduler.next(readCard(value, now), now, grade).card;
   // Calendar days avoid changing a review date across a daylight-saving boundary.
   const due = dateKey(card.scheduled_days, now);
@@ -125,6 +143,10 @@ export function isDue(row: Material, today: string) {
 
 const task =
   /^- \[[ xX]\] (#重做 独立重做|#retry Try again)(?: 📅 \d{4}-\d\d-\d\d)?[ \t]*$/m;
+const solutionCallout =
+  /^>[ \t]*\[!example\][+-]?[ \t]+(答案与解析|答案|解析|Solution|Answer)\s*$/i;
+const answerHeading =
+  /^##[ \t]+(?:思路与易错点|Notes and pitfalls|补充|Details|答案与解析|解析|解答|Solution|Answer)\s*$/i;
 export function questionParts(body: string, row: Material) {
   if (row.word)
     return {
@@ -132,20 +154,76 @@ export function questionParts(body: string, row: Material) {
       answer: [row.meaning, row.example].filter(Boolean).join("\n\n"),
     };
   const cleaned = body
+    .replace(/\r\n?/g, "\n")
     .replace(task, "")
     .trim()
     .replace(/^# [^\n]+\n+/, "");
-  const split = cleaned.search(
-    /^> \[!example\]- (?:答案与解析|Solution)\s*$|^## (?:思路与易错点|Notes and pitfalls|补充|Details)\s*$/m,
-  );
-  const question = split < 0 ? cleaned : cleaned.slice(0, split);
-  const answer =
-    split < 0
-      ? ""
-      : cleaned
-          .slice(split)
-          .replace(/^> \[!example\]- (答案与解析|Solution)/m, "## $1")
-          .replace(/^> ?/gm, "");
+  const lines = cleaned.split("\n");
+  let fence = "";
+  let split = -1;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i],
+      open = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+    if (fence) {
+      if (
+        open &&
+        open[1][0] === fence[0] &&
+        open[1].length >= fence.length &&
+        !/\S/.test(open[2])
+      )
+        fence = "";
+      continue;
+    }
+    if (open && (open[1][0] === "~" || !open[2].includes("`"))) {
+      fence = open[1];
+      continue;
+    }
+    if (solutionCallout.test(line) || answerHeading.test(line)) {
+      split = i;
+      break;
+    }
+  }
+  const question = split < 0 ? cleaned : lines.slice(0, split).join("\n");
+  let answer = "";
+  if (split >= 0) {
+    const out: string[] = [];
+    let inCallout = false;
+    let answerFence = "";
+    for (const line of lines.slice(split)) {
+      if (inCallout) {
+        if (/^>/.test(line)) {
+          out.push(line.replace(/^> ?/, ""));
+          continue;
+        }
+        inCallout = false;
+      }
+      const open = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+      if (answerFence) {
+        if (
+          open &&
+          open[1][0] === answerFence[0] &&
+          open[1].length >= answerFence.length &&
+          !/\S/.test(open[2])
+        )
+          answerFence = "";
+        out.push(line);
+        continue;
+      }
+      if (open && (open[1][0] === "~" || !open[2].includes("`"))) {
+        answerFence = open[1];
+        out.push(line);
+        continue;
+      }
+      const callout = solutionCallout.exec(line);
+      if (callout) {
+        inCallout = true;
+        out.push("## " + callout[1]);
+      } else {
+        out.push(line);
+      }
+    }
+    answer = out.join("\n");
+  }
   return { question: question.trim() || row.title, answer: answer.trim() };
 }
 
@@ -154,6 +232,25 @@ export interface Assessment {
   mastery: number;
   grade?: Grade;
 }
+function syncStatus(
+  fm: Record<string, unknown>,
+  c: Config,
+  masteryLevel: number,
+) {
+  const statusKey = c.keys[3];
+  const current = String(fm[statusKey] ?? "");
+  const managed = new Set([
+    ...c.values.slice(4),
+    "复习中",
+    "reviewing",
+    "已掌握",
+    "mastered",
+  ]);
+  if (!managed.has(current)) return;
+  if (masteryLevel === 4) fm[statusKey] = c.zh ? "已掌握" : "mastered";
+  else if (masteryLevel >= 1) fm[statusKey] = c.zh ? "复习中" : "reviewing";
+}
+
 export function assess(
   fm: Record<string, unknown>,
   c: Config,
@@ -162,6 +259,9 @@ export function assess(
   now: Date,
 ) {
   if (
+    !fm ||
+    typeof fm !== "object" ||
+    Array.isArray(fm) ||
     fm[c.keys[0]] !== c.values[0] ||
     fm[c.keys[1]] !== row.subject ||
     fm[c.keys[2]] !== c.values[row.mode + 1]
@@ -186,13 +286,12 @@ export function assess(
           ? "复习记录异常或有更新，请核对笔记"
           : "Review history changed or invalid. Check the note.",
       );
-    const next = schedule(fm.sf_card, action.grade, now);
+    const next = schedule(fm.sf_card, action.grade, now, fsrsConfig(c));
     fm.sf_card = next.card;
     fm.sf_history = [...history, next.event];
     fm[c.keys[6]] = next.due;
     fm.sf_mastery = action.grade;
-    if (c.values.slice(4).includes(String(fm[c.keys[3]])))
-      fm[c.keys[3]] = c.zh ? "复习中" : "reviewing";
+    syncStatus(fm, c, action.grade);
   } else {
     if (
       !Number.isInteger(action.mastery) ||
@@ -201,7 +300,90 @@ export function assess(
     )
       throw Error("Invalid mastery");
     fm.sf_mastery = action.mastery;
+    syncStatus(fm, c, action.mastery);
   }
+}
+
+function unquoteYamlKey(raw: string) {
+  if (raw.startsWith('"') && raw.endsWith('"')) {
+    try {
+      return JSON.parse(raw) as string;
+    } catch {
+      return raw.slice(1, -1);
+    }
+  }
+  if (raw.startsWith("'") && raw.endsWith("'"))
+    return raw.slice(1, -1).replace(/''/g, "'");
+  return raw.trim();
+}
+
+function matchTopLevelKey(line: string) {
+  if (!line || /^[ \t#]/.test(line) || /^-(?:[ \t]|$)/.test(line)) return;
+  const m = /^("(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[^:]+?):(?:[ \t]|$)/.exec(line);
+  return m ? unquoteYamlKey(m[1]) : undefined;
+}
+
+// Surgically update only modified top-level keys so existing YAML comments,
+// blank lines and untouched property formatting remain intact.
+export function patchFrontMatter(
+  rawFm: string,
+  updated: Record<string, unknown>,
+  deleted: string[],
+) {
+  const eol = rawFm.includes("\r\n") ? "\r\n" : "\n";
+  const lines = rawFm.replace(/\r?\n$/, "").split(/\r?\n/);
+  const blocks: { key: string; start: number; end: number }[] = [];
+  for (let i = 0; i < lines.length; ) {
+    const key = matchTopLevelKey(lines[i]);
+    if (key === undefined) {
+      i++;
+      continue;
+    }
+    let end = i + 1;
+    while (end < lines.length) {
+      if (matchTopLevelKey(lines[end]) !== undefined || /^#/.test(lines[end]))
+        break;
+      end++;
+    }
+    while (end > i + 1 && !lines[end - 1].trim()) end--;
+    blocks.push({ key, start: i, end });
+    i = end;
+  }
+  const removed = new Set(deleted);
+  const remaining = new Map(Object.entries(updated));
+  const out: string[] = [];
+  let cursor = 0;
+  for (const block of blocks) {
+    out.push(...lines.slice(cursor, block.start));
+    if (removed.has(block.key)) {
+      // Drop removed key block cleanly.
+    } else if (remaining.has(block.key)) {
+      const value = remaining.get(block.key);
+      remaining.delete(block.key);
+      out.push(
+        ...stringifyYaml({ [block.key]: value })
+          .trimEnd()
+          .split(/\r?\n/),
+      );
+    } else {
+      out.push(...lines.slice(block.start, block.end));
+    }
+    cursor = block.end;
+  }
+  out.push(...lines.slice(cursor));
+  for (const [key, value] of remaining) {
+    out.push(
+      ...stringifyYaml({ [key]: value })
+        .trimEnd()
+        .split(/\r?\n/),
+    );
+  }
+  return out.join(eol);
+}
+
+export interface ReviewSnapshot {
+  before: string;
+  after: string;
 }
 
 export async function recordReview(
@@ -211,23 +393,84 @@ export async function recordReview(
   row: Material,
   original: string,
   action: Assessment,
+  onSnapshot?: (snapshot: ReviewSnapshot) => void,
 ) {
   let result: Record<string, unknown> = {};
+  let written = "";
   await app.vault.process(file, (raw) => {
     const info = getFrontMatterInfo(raw);
     if (!info.exists || file.path !== row.path || raw !== original)
       throw Error(
         c.zh ? "笔记已变更，请重新打开" : "Note changed. Reopen to continue.",
       );
-    const fm = parseYaml(info.frontmatter);
+    const parsed: unknown = info.frontmatter.trim()
+      ? parseYaml(info.frontmatter)
+      : null;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
+      throw Error(
+        c.zh ? "资料已变更，请重新打开" : "Material changed. Reopen the note.",
+      );
+    const fm = parsed as Record<string, unknown>;
+    const touchedKeys = [
+      "sf_cause",
+      "sf_card",
+      "sf_history",
+      "sf_mastery",
+      c.keys[3],
+      c.keys[6],
+    ];
+    const beforeValues = new Map(
+      touchedKeys.map((k) => [k, { has: k in fm, val: fm[k] }]),
+    );
     assess(fm, c, row, action, new Date());
     result = fm;
     let body = raw.slice(info.contentStart);
     if (row.mode === 2 && action.grade)
       body = body.replace(task, `- [ ] $1 📅 ${fm[c.keys[6]]}`);
-    return "---\n" + stringifyYaml(fm).trimEnd() + "\n---\n" + body;
+    const updated: Record<string, unknown> = {};
+    const deleted: string[] = [];
+    for (const key of touchedKeys) {
+      const prev = beforeValues.get(key)!;
+      if (!(key in fm)) {
+        if (prev.has) deleted.push(key);
+      } else if (!prev.has || prev.val !== fm[key]) {
+        updated[key] = fm[key];
+      }
+    }
+    const nextFm = info.frontmatter.trimStart().startsWith("{")
+      ? stringifyYaml(fm).trimEnd()
+      : patchFrontMatter(info.frontmatter, updated, deleted);
+    written = "---\n" + nextFm + "\n---\n" + body;
+    return written;
   });
+  onSnapshot?.({ before: original, after: written });
   return result;
+}
+
+export async function undoReview(
+  app: App,
+  c: Config,
+  file: TFile,
+  snapshot: ReviewSnapshot,
+) {
+  let restored: Record<string, unknown> = {};
+  await app.vault.process(file, (raw) => {
+    if (raw !== snapshot.after)
+      throw Error(
+        c.zh
+          ? "笔记在评分后已有其他改动，无法撤销"
+          : "Note changed after rating; cannot undo.",
+      );
+    const info = getFrontMatterInfo(snapshot.before);
+    const parsed: unknown =
+      info.exists && info.frontmatter.trim()
+        ? parseYaml(info.frontmatter)
+        : null;
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed))
+      restored = parsed as Record<string, unknown>;
+    return snapshot.before;
+  });
+  return restored;
 }
 
 export function statistics(rows: Material[], now = new Date()) {

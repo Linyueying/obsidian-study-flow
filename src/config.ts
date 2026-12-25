@@ -72,7 +72,22 @@ export function preset(legacy = false, zh = false) {
     last: "",
   };
 }
-export type Config = ReturnType<typeof preset>;
+export interface FsrsOptions {
+  retention: number;
+  shortTerm: boolean;
+  fuzz: boolean;
+  maxInterval: number;
+}
+export const defaultFsrs: FsrsOptions = {
+  retention: 0.9,
+  shortTerm: false,
+  fuzz: false,
+  maxInterval: 36500,
+};
+export type Config = ReturnType<typeof preset> & { fsrs?: FsrsOptions };
+export function fsrsConfig(c?: Pick<Config, "fsrs">): FsrsOptions {
+  return { ...defaultFsrs, ...c?.fsrs };
+}
 export function safePart(s: string) {
   return (
     !!s &&
@@ -177,6 +192,26 @@ export function validate(c: unknown): asserts c is Config {
     throw Error(
       c.zh ? "每个模板须含 {{content}}" : "Each template needs {{content}}",
     );
+  if (c.fsrs !== undefined) {
+    if (
+      !isRecord(c.fsrs) ||
+      typeof c.fsrs.retention !== "number" ||
+      !Number.isFinite(c.fsrs.retention) ||
+      c.fsrs.retention < 0.7 ||
+      c.fsrs.retention > 0.99 ||
+      typeof c.fsrs.shortTerm !== "boolean" ||
+      typeof c.fsrs.fuzz !== "boolean" ||
+      typeof c.fsrs.maxInterval !== "number" ||
+      !Number.isInteger(c.fsrs.maxInterval) ||
+      c.fsrs.maxInterval < 1 ||
+      c.fsrs.maxInterval > 36500
+    )
+      throw Error(
+        c.zh
+          ? "请检查 FSRS 参数（保持率 0.70–0.99，最大间隔 1–36500 天）"
+          : "Invalid FSRS settings (retention 0.70–0.99, max interval 1–36500 days)",
+      );
+  }
 }
 
 export function subjectPreset() {

@@ -1,9 +1,10 @@
 <script lang="ts">
   import { directory } from "../layout";
-  import { onDestroy, untrack } from "svelte";
+  import { onDestroy, onMount, untrack } from "svelte";
   import type StudyFlow from "../main";
   import { importWords, parseWords } from "../vocabulary";
   import { msg } from "./controls";
+  const maxFileBytes = 2 * 1024 * 1024;
   let { owner, finished }: { owner: StudyFlow; finished: () => void } =
     $props();
   const c = $derived(owner.config);
@@ -15,7 +16,10 @@
         c.subjects[0],
     ),
   );
+  let useSubfolder = $state(true);
   let text = $state("");
+  let parsedText = $state("");
+  let parseTimer: ReturnType<typeof setTimeout> | undefined;
   let existing = $state.raw(untrack(() => owner.index.snapshot()));
   let input = $state<HTMLInputElement>();
   let running = $state(false);
@@ -24,10 +28,30 @@
   let progress = $state(0);
   let total = $state(0);
   let controller = new AbortController();
-  onDestroy(() => controller.abort());
+  const subFolder = $derived(
+    useSubfolder ? (c.zh ? "生词本" : "Vocabulary") : "",
+  );
+  const targetDir = $derived(
+    directory(c.folders.concepts, subject) + (subFolder ? "/" + subFolder : ""),
+  );
+  onMount(() =>
+    owner.index.subscribe(() => (existing = owner.index.snapshot())),
+  );
+  onDestroy(() => {
+    clearTimeout(parseTimer);
+    controller.abort();
+  });
+  function scheduleParse(next: string) {
+    clearTimeout(parseTimer);
+    if (next.length < 20000) {
+      parsedText = next;
+    } else {
+      parseTimer = setTimeout(() => (parsedText = next), 120);
+    }
+  }
   const preview = $derived(
     parseWords(
-      text,
+      parsedText,
       existing
         .filter((r) => r.subject === subject && r.word)
         .map((r) => r.word),
@@ -39,29 +63,46 @@
     input.value = "";
     if (!f) return;
     readError = "";
+    if (f.size > maxFileBytes) {
+      readError = t(
+        "请选择 2 MB 以内的 CSV/TSV/TXT 文件",
+        "Choose a CSV/TSV/TXT file up to 2 MB",
+      );
+      return;
+    }
     try {
       text = new TextDecoder("utf-8", { fatal: true }).decode(
         await f.arrayBuffer(),
       );
+      parsedText = text;
     } catch {
       readError = t("请选择 UTF-8 文本文件", "Choose a UTF-8 text file");
     }
   }
   async function run() {
-    if (running || !preview.words.length || owner.writing) return;
+    clearTimeout(parseTimer);
+    parsedText = text;
+    const batch = parseWords(
+      text,
+      existing
+        .filter((r) => r.subject === subject && r.word)
+        .map((r) => r.word),
+    );
+    if (running || !batch.words.length || owner.writing) return;
     running = owner.writing = true;
     controller = new AbortController();
     progress = 0;
-    total = preview.words.length;
+    total = batch.words.length;
     try {
       result = await importWords(
         owner.app,
         c,
         owner.index,
         subject,
-        preview.words,
+        batch.words,
         (n) => (progress = n),
         controller.signal,
+        subFolder,
       );
     } catch (error) {
       readError = String(error);
@@ -114,10 +155,17 @@
       >{t("选择文件", "Choose file")}</button
     >
   </div>
+  <label class="sfq-check">
+    <input type="checkbox" disabled={running} bind:checked={useSubfolder} />
+    {t(
+      "存入独立生词子目录（避免混入课程笔记）",
+      "Save in a separate Vocabulary subfolder",
+    )}
+  </label>
   <p class="sfq-muted">
     {t(
-      "粘贴表格或选择 UTF-8 CSV、TSV、TXT。每行一个词，释义和例句可选。仅导入可信内容。",
-      "Paste a table or load UTF-8 CSV, TSV or TXT. One word per row, optional meaning and example. Use trusted content.",
+      "粘贴表格或选择 2 MB 以内的 UTF-8 CSV、TSV、TXT。每行一个词，释义和例句可选。仅导入可信内容。",
+      "Paste a table or load a UTF-8 CSV, TSV or TXT file up to 2 MB. One word per row, optional meaning and example.",
     )}
   </p>
   <textarea
@@ -126,7 +174,10 @@
     disabled={running}
     aria-label={t("生词列表", "Word list")}
     bind:value={text}
-    oninput={() => (readError = "")}
+    oninput={() => {
+      readError = "";
+      scheduleParse(text);
+    }}
     placeholder={t(
       "单词,释义,例句\nadapt,适应,We adapt to change.",
       "word,meaning,example\nadapt,adjust,We adapt to change.",
@@ -152,7 +203,7 @@
     </div>
   {/each}
   <p class="sfq-muted">
-    {directory(c.folders.concepts, subject)} · {t(
+    {targetDir} · {t(
       "每词一篇笔记，今天开始复习",
       "One note per word, due today",
     )}

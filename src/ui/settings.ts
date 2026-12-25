@@ -1,11 +1,22 @@
 import { Notice, PluginSettingTab, Setting } from "obsidian";
 import type StudyFlow from "../main";
-import { type Config, paths, preset, subjectPreset, validate } from "../config";
+import {
+  type Config,
+  fsrsConfig,
+  paths,
+  preset,
+  subjectPreset,
+  validate,
+  vaultConfig,
+} from "../config";
 import { modes, words } from "../model";
 import { el, msg } from "./controls";
 
 export class SettingsTab extends PluginSettingTab {
-  constructor(readonly owner: StudyFlow) {
+  constructor(
+    readonly owner: StudyFlow,
+    private fallbackZh = false,
+  ) {
     super(owner.app, owner);
   }
   display() {
@@ -13,6 +24,17 @@ export class SettingsTab extends PluginSettingTab {
     const draw = (c: Config) => {
       root.empty();
       const t = msg(c.zh);
+      if (this.owner.configError) {
+        el(
+          root,
+          "p",
+          "sfq-error",
+          t(
+            "当前 data.json 配置无效，插件已进入安全恢复模式（原文件尚未改动）。请核对或选择预设并点击“保存设置”覆盖恢复，随后重新加载插件。错误：",
+            "Current data.json is invalid. StudyFlow is in recovery mode (your file has not been modified). Choose a preset or adjust settings and click Save settings to overwrite, then reload the plugin. Error: ",
+          ) + this.owner.configError,
+        );
+      }
       new Setting(root)
         .setName("StudyFlow")
         .setDesc(
@@ -102,6 +124,59 @@ export class SettingsTab extends PluginSettingTab {
             c.backlinks = v;
           }),
         );
+      const fsrsOpts = fsrsConfig(c);
+      const setFsrs = (patch: Partial<typeof fsrsOpts>) => {
+        c.fsrs = { ...fsrsConfig(c), ...patch };
+      };
+      new Setting(root)
+        .setName(t("FSRS 目标记忆保持率", "FSRS target retention"))
+        .setDesc(
+          t(
+            "范围 0.70–0.99，默认 0.90。越高复习越频繁。",
+            "Range 0.70–0.99 (default 0.90). Higher means more frequent reviews.",
+          ),
+        )
+        .addText((e) =>
+          e.setValue(String(fsrsOpts.retention)).onChange((v) => {
+            const n = Number(v.trim());
+            setFsrs({ retention: Number.isFinite(n) ? n : NaN });
+          }),
+        );
+      new Setting(root)
+        .setName(t("FSRS 最大复习间隔（天）", "FSRS maximum interval (days)"))
+        .setDesc(
+          t("范围 1–36500，默认 36500。", "Range 1–36500 (default 36500)."),
+        )
+        .addText((e) =>
+          e.setValue(String(fsrsOpts.maxInterval)).onChange((v) => {
+            const n = Number(v.trim());
+            setFsrs({ maxInterval: Number.isFinite(n) ? n : NaN });
+          }),
+        );
+      new Setting(root)
+        .setName(t("FSRS 启用短期学习步长", "FSRS enable short-term steps"))
+        .setDesc(
+          t(
+            "开启后，“忘记”可按当日短期步长安排学习状态。",
+            "Allow same-day short-term learning/relearning steps.",
+          ),
+        )
+        .addToggle((x) =>
+          x
+            .setValue(fsrsOpts.shortTerm)
+            .onChange((v) => setFsrs({ shortTerm: v })),
+        );
+      new Setting(root)
+        .setName(t("FSRS 启用排期随机扰动", "FSRS enable fuzz"))
+        .setDesc(
+          t(
+            "开启后，复习间隔会轻微分散，避免大量卡片扎堆同一天。",
+            "Slightly spread intervals to avoid review spikes on the same day.",
+          ),
+        )
+        .addToggle((x) =>
+          x.setValue(fsrsOpts.fuzz).onChange((v) => setFsrs({ fuzz: v })),
+        );
       el(
         root,
         "p",
@@ -147,7 +222,10 @@ export class SettingsTab extends PluginSettingTab {
                 );
               await this.owner.saveData(c);
               this.owner.config = structuredClone(c);
-              this.owner.index.rebuild();
+              const recovered = !!this.owner.configError;
+              this.owner.configError = undefined;
+              this.owner.index?.rebuild();
+              if (recovered) draw(structuredClone(c));
               new Notice(
                 t(
                   "已保存。重新加载插件以刷新快捷按钮和命令。",
@@ -160,6 +238,13 @@ export class SettingsTab extends PluginSettingTab {
           }),
       );
     };
-    draw(structuredClone(this.owner.config));
+    const initial = this.owner.config
+      ? structuredClone(this.owner.config)
+      : vaultConfig(
+          null,
+          this.fallbackZh,
+          (path) => !!this.owner.app.vault.getAbstractFileByPath(path),
+        );
+    draw(initial);
   }
 }

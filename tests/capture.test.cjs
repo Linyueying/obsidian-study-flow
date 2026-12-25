@@ -119,6 +119,14 @@ test("preserve fenced text, parse Markdown solution and avoid empty dates", () =
   const r = render(preset(), d, "Test", []);
   assert(!("review" in r.fm));
   assert.match(r.body, /Answer: example/);
+  d.text = "Q\n````md\n```\nAnswer: inside\n```\n````\n## Solution\nReal";
+  assert.equal(splitAnswer(d).answer, "Real");
+  assert.match(splitAnswer(d).body, /Answer: inside/);
+  const topicDoc =
+    "# T\n\n```md\n## 相关资料\n```\n\n## 相关资料\n\n```md\n## 示例\n```\n\n## 练习\n";
+  const appended = append(topicDoc, "[[新题]]", true);
+  assert(appended.indexOf("[[新题]]") > appended.indexOf("## 示例"));
+  assert(appended.indexOf("[[新题]]") < appended.indexOf("## 练习"));
   d.answer = "Manual";
   assert.equal(splitAnswer(d).body, d.text);
 });
@@ -259,4 +267,34 @@ test("subject preset routes capture, choices, links and backlinks to numbered su
   }
   assert(app.files.has("90-附件/化学"));
   assert(!Array.from(app.files.keys()).some((p) => p.includes("{subject}")));
+});
+
+test("answer images render inside folded solution/details and roll back on failure", async () => {
+  const a = mock(),
+    c = preset();
+  const d = blank(2, "Math");
+  d.text = "Solve x^2 = 4";
+  d.images = [{ file: new Blob(["q"]), ext: "png" }];
+  d.answerImages = [{ file: new Blob(["ans"]), ext: "jpg" }];
+  const { note } = await save(a, c, d);
+  const splitIdx = note.text.indexOf("> [!example]- Solution");
+  assert(splitIdx > 0);
+  const before = note.text.slice(0, splitIdx);
+  const after = note.text.slice(splitIdx);
+  assert.match(before, /!\[\[sf-[0-9a-f]+\.png\]\]/);
+  assert(!before.includes(".jpg"));
+  assert.match(after, /> !\[\[sf-[0-9a-f]+\.jpg\]\]/);
+  const concept = blank(1, "Math");
+  concept.text = "Theorem";
+  concept.answerImages = [{ file: new Blob(["proof"]), ext: "webp" }];
+  const cNote = await save(a, c, concept);
+  assert.match(cNote.note.text, /## Details\n\n!\[\[sf-[0-9a-f]+\.webp\]\]/);
+  const failing = mock();
+  const origCreate = failing.vault.create.bind(failing.vault);
+  failing.vault.create = async (p, text) => {
+    if (p.endsWith(".md")) throw Error("write failed");
+    return origCreate(p, text);
+  };
+  await assert.rejects(save(failing, c, d), /write failed/);
+  assert(!Array.from(failing.files.keys()).some((k) => /\.(png|jpg)$/.test(k)));
 });

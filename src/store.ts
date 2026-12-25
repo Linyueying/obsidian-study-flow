@@ -1,7 +1,7 @@
 import { directory, imageDirectory } from "./layout";
 import type { Word } from "./vocabulary";
 import { App, type TFile, TFolder, stringifyYaml } from "obsidian";
-import { type Config, paths, validate } from "./config";
+import { type Config, paths, safePart, validate } from "./config";
 import { type Draft, modes, render, titleFor } from "./model";
 export function choices(app: App, parent: string, subject: string) {
   return app.vault
@@ -41,10 +41,34 @@ export function context(c: Config, path: string) {
 }
 export function append(text: string, link: string, zh: boolean) {
   if (text.includes(link)) return text;
-  const header = /^##[ \t]+(?:相关资料|Related materials)[ \t]*\r?$/im.exec(
-    text,
-  );
-  if (!header)
+  const rawLines = text.match(/[^\n]*\n|[^\n]+/g) ?? [];
+  let fence = "";
+  let headerEnd = -1;
+  let cut = text.length;
+  let offset = 0;
+  for (const rawLine of rawLines) {
+    const line = rawLine.replace(/\r?\n$/, "");
+    const open = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+    if (fence) {
+      if (
+        open &&
+        open[1][0] === fence[0] &&
+        open[1].length >= fence.length &&
+        !/\S/.test(open[2])
+      )
+        fence = "";
+    } else if (open && (open[1][0] === "~" || !open[2].includes("`"))) {
+      fence = open[1];
+    } else if (headerEnd < 0) {
+      if (/^##[ \t]+(?:相关资料|Related materials)[ \t]*$/i.test(line))
+        headerEnd = offset + rawLine.length;
+    } else if (/^#{1,2}\s+/.test(line)) {
+      cut = offset;
+      break;
+    }
+    offset += rawLine.length;
+  }
+  if (headerEnd < 0)
     return (
       text.trimEnd() +
       "\n\n## " +
@@ -53,9 +77,6 @@ export function append(text: string, link: string, zh: boolean) {
       link +
       "\n"
     );
-  const start = header.index + header[0].length;
-  const next = text.slice(start).search(/^#{1,2}\s+/m);
-  const cut = next < 0 ? text.length : start + next;
   return (
     text.slice(0, cut).trimEnd() +
     "\n- " +
@@ -68,7 +89,7 @@ export async function save(
   app: App,
   c: Config,
   d: Draft,
-  batch?: { entry: Word; names: Set<string> },
+  batch?: { entry: Word; names: Set<string>; subFolder?: string },
 ) {
   validate(c);
   if (!c.subjects.includes(d.subject) || (!d.text.trim() && !d.images.length))
@@ -90,10 +111,18 @@ export async function save(
     throw Error(
       c.zh ? "关联页面已变动，请重新选择" : "Reselect the linked page",
     );
-  const dir = directory(c.folders[paths[d.mode]], d.subject);
+  const answerImages = d.answerImages ?? [];
+  const subFolder = batch?.subFolder?.trim();
+  if (subFolder && !safePart(subFolder))
+    throw Error((c.zh ? "非法路径 " : "Invalid path ") + subFolder);
+  const dir =
+    directory(c.folders[paths[d.mode]], d.subject) +
+    (subFolder ? "/" + subFolder : "");
   for (const folder of [
     dir,
-    ...(d.images.length ? [imageDirectory(c, d.subject)] : []),
+    ...(d.images.length || answerImages.length
+      ? [imageDirectory(c, d.subject)]
+      : []),
   ]) {
     let path = "";
     for (const part of folder.split("/")) {
@@ -113,26 +142,31 @@ export async function save(
     i = 2;
   while (existing.has(title.normalize().toLowerCase()))
     title = base + " (" + i++ + ")";
-  const added = [];
+  const added: TFile[] = [];
+  const addedQuestion: TFile[] = [];
+  const addedAnswer: TFile[] = [];
   let note;
   let metadata: Record<string, string | string[]>;
   try {
-    for (const img of d.images) {
+    const saveImage = async (img: { file: File; ext: string }) => {
       const uid = Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) =>
         n.toString(16).padStart(8, "0"),
       ).join("");
-      added.push(
-        await v.createBinary(
-          imageDirectory(c, d.subject) + "/sf-" + uid + "." + img.ext,
-          await img.file.arrayBuffer(),
-        ),
+      const created = await v.createBinary(
+        imageDirectory(c, d.subject) + "/sf-" + uid + "." + img.ext,
+        await img.file.arrayBuffer(),
       );
-    }
+      added.push(created);
+      return created;
+    };
+    for (const img of d.images) addedQuestion.push(await saveImage(img));
+    for (const img of answerImages) addedAnswer.push(await saveImage(img));
     const { fm, body } = render(
       c,
       d,
       title,
-      added.map((f) => f.name),
+      addedQuestion.map((f) => f.name),
+      addedAnswer.map((f) => f.name),
     );
     if (batch) {
       fm.sf_word = batch.entry.word;
