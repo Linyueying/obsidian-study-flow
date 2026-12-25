@@ -1,3 +1,4 @@
+import { roots } from "./layout";
 import { modes } from "./model";
 
 export const CONFIG_VERSION = 1;
@@ -176,4 +177,39 @@ export function validate(c: unknown): asserts c is Config {
     throw Error(
       c.zh ? "每个模板须含 {{content}}" : "Each template needs {{content}}",
     );
+}
+
+export function subjectPreset() {
+  const c = preset(true);
+  for (const k of paths.slice(0, 5))
+    c.folders[k] = "{subject}/" + c.folders[k].slice(3);
+  c.home = c.folders.index + "/知识库";
+  return c;
+}
+export function vaultConfig(
+  raw: unknown,
+  zh: boolean,
+  exists: (path: string) => boolean,
+) {
+  const home = "00-首页/知识库";
+  if (
+    raw == null &&
+    exists(home + ".md") &&
+    Array.from(roots.values()).some((root) => exists(root + "/课程笔记"))
+  )
+    return subjectPreset();
+  const c = loadConfig(
+    raw,
+    exists("知识库.md") && exists("92-数据库") && exists("03-课程笔记"),
+    zh,
+  );
+  // Some subject-first settings still refer to the former root home.
+  if (
+    c.home === "知识库" &&
+    !exists("知识库.md") &&
+    exists(home + ".md") &&
+    c.folders.concepts.includes("{subject}")
+  )
+    return { ...c, home };
+  return c;
 }

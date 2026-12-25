@@ -15,7 +15,7 @@ function loadModules(obsidian = {}) {
   const text = buildSync({
     stdin: {
       contents:
-        "export * from './src/study-pack'; export * from './src/config'; export * from './src/model'; export * from './src/store'; export * from './src/drafts'; export * from './src/library'; export * from './src/review'; export * from './src/vocabulary'",
+        "export * from './src/pack-layout'; export * from './src/study-pack'; export * from './src/config'; export * from './src/model'; export * from './src/store'; export * from './src/drafts'; export * from './src/library'; export * from './src/review'; export * from './src/vocabulary'",
       resolveDir: process.cwd(),
     },
     bundle: true,

@@ -59,7 +59,8 @@ function setup(data, prefs = new Map()) {
   Object.assign(plugin, {
     app: {
       vault: {
-        getAbstractFileByPath: () => ({}),
+        getAbstractFileByPath: (path) =>
+          ["知识库.md", "92-数据库", "03-课程笔记"].includes(path) ? {} : null,
         getMarkdownFiles: () => [],
         on,
       },
@@ -191,4 +192,18 @@ test("Svelte material list renders live changes and filters by title", async () 
     plugin.library.close();
     plugin.drafts.close();
   }
+});
+
+test("fresh subject-first vault recognizes numbered context and the relocated home", async () => {
+  const { plugin, writes } = setup(null);
+  plugin.app.vault.getAbstractFileByPath = (p) =>
+    ["00-首页/知识库.md", "02-物理/课程笔记"].includes(p) ? {} : null;
+  await plugin.onload();
+  assert.equal(plugin.config.home, "00-首页/知识库");
+  plugin.launch(0, "02-物理/教材单元/电学.md");
+  assert.equal(plugin.active.d.unit, "电学");
+  assert.equal(plugin.active.d.subject, "物理");
+  plugin.active.close();
+  plugin.drafts.close();
+  assert.deepEqual(writes, []);
 });

@@ -1,6 +1,6 @@
 # StudyFlow · development preview
 
-[Download 0.1.0-dev.4](downloads/studyflow-0.1.0-dev.4.zip) · [中文](README.md)
+[Download 0.1.0-dev.5](downloads/studyflow-0.1.0-dev.5.zip) · [中文](README.md)
 
 Capture an example, concept or mistake as a local Markdown file. No network requests, account, API key or companion plugin required.
 
@@ -13,13 +13,19 @@ Capture an example, concept or mistake as a local Markdown file. No network requ
 
 Select, paste or drag up to 12 JPEG, PNG, GIF or WebP images per note, up to 25 MB each. Import trusted UTF-8 Markdown or text files of up to 2 MB into the body. Linked assets are not copied. Imported Markdown can interact with other installed plugins.
 
-## Import a ZIP study pack (Gaokao V6)
+## dev.5 · Subject-first folders and ZIP preview
 
-After installing the plugin, click the archive ribbon icon or run **StudyFlow → Import ZIP study pack**. Select a trusted study pack to import immediately. Keep it zipped. Other plugins may process Markdown. Do not select an installer or a vault backup.
+Upgrade by replacing the release files under `.obsidian/plugins/studyflow/` while Obsidian is closed. Keep your existing `data.json`. Reload StudyFlow and disable any separate subject-pack importer.
 
-Place UTF-8 Markdown under `03-课程笔记/`, `04-典型例题/` or `05-错题与薄弱点/`, and PNG, JPEG or WebP under `90-附件/` at the archive root. Include at least one note. Paths, links and review fields are preserved. Custom index folders may differ. Use UTF-8 names, stored or Deflate compression, up to 256 entries and 32 MiB both compressed and expanded. Update Obsidian or Android System WebView if raw Deflate is unavailable.
+Saved settings take precedence. On a fresh install, `00-首页/知识库.md` plus a numbered subject folder containing `课程笔记` selects **Subject first**. You may also select this preset in settings and save. The first five folder templates accept `{subject}` for `01-数学`, `02-物理`, `03-化学`, `04-语文`, `05-英语` or the plain name of another subject. Templates without this token still append the subject. Capture, vocabulary, page context and link repair use the same paths.
 
-StudyFlow checks paths, sizes, checksums and existing files before writing. Identical files are skipped. Conflicting content stops the import without replacing edits. After an interrupted write, retry to add missing files.
+1. Click the archive ribbon icon or run **StudyFlow → Import ZIP study pack**. Select a trusted study pack without extracting it. Other plugins may process Markdown.
+2. Review the new, identical and conflicting destinations. For example, both `03-课程笔记/化学/Lab.md` and `03-化学/课程笔记/Lab.md` map to the latter under Subject first. Cancel to change settings without writing.
+3. Confirm to add images first, then notes. Identical files are skipped. Conflicts block the batch. After an interrupted write, retry to add missing files.
+
+At the archive root use numbered subjects containing `课程笔记`, `典型例题` or `错题与薄弱点`, or V6 folders `03-课程笔记`, `04-典型例题` or `05-错题与薄弱点` containing subject folders. Use UTF-8 Markdown and PNG, JPEG or WebP under `90-附件/`. Specify the subject subfolder for multi-subject images. Include at least one note, up to 256 entries, 32 MiB before and after compression. Use UTF-8 paths, stored or Deflate compression. Update Obsidian or Android System WebView if raw Deflate is unavailable.
+
+Recognized full Wiki paths to notes, topics, units and images follow the target folder settings. Aliases and section anchors are retained. Short names, ordinary Markdown links and metadata keys are not converted. Use matching fields for indexing. Import does not update existing topic, unit or review files.
 
 ## Study materials and recovery
 

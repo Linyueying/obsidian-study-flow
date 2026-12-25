@@ -1,6 +1,6 @@
 import { installStudyPack } from "./study-pack";
 import { Notice, Plugin } from "obsidian";
-import { type Config, loadConfig } from "./config";
+import { type Config, vaultConfig } from "./config";
 import { blank, type Draft, type Mode, modes, words } from "./model";
 import { context, repairLinks } from "./store";
 import { DraftStore } from "./drafts";
@@ -20,13 +20,13 @@ export default class StudyFlow extends Plugin {
   writing = false;
   async onload() {
     const v = this.app.vault;
-    const legacy =
-      !!v.getAbstractFileByPath("知识库.md") &&
-      !!v.getAbstractFileByPath("92-数据库") &&
-      !!v.getAbstractFileByPath("03-课程笔记");
     const zh = navigator.language.startsWith("zh");
     try {
-      this.config = loadConfig(await this.loadData(), legacy, zh);
+      this.config = vaultConfig(
+        await this.loadData(),
+        zh,
+        (path) => !!v.getAbstractFileByPath(path),
+      );
     } catch (error) {
       new Notice(
         msg(zh)(
@@ -73,7 +73,7 @@ export default class StudyFlow extends Plugin {
     this.registerDomEvent(window, "pagehide", () => void this.drafts.flush());
     this.index = new MaterialIndex(this.app, () => this.config);
     this.index.start(this);
-    installStudyPack(this, this.config.zh);
+    installStudyPack(this, () => this.config);
     this.addSettingTab(new SettingsTab(this));
     this.addRibbonIcon("book-plus", "StudyFlow", () => this.launch());
     this.addCommand({

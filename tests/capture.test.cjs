@@ -228,3 +228,35 @@ test("repair targets only the current note's plain, ambiguous study fields", asy
   assert.equal(note.text, "[[Motion]]");
   assert.equal(await repairLinks(a, c, note), false);
 });
+test("subject preset routes capture, choices, links and backlinks to numbered subject folders", async () => {
+  const { subjectPreset, vaultConfig } = loadModules();
+  const exists = (p) => ["00-首页/知识库.md", "03-化学/课程笔记"].includes(p);
+  const c = vaultConfig(null, false, exists);
+  assert.deepEqual(c, subjectPreset());
+  const saved = { ...c, home: "知识库", last: "英语" };
+  assert.equal(vaultConfig(saved, false, exists).home, "00-首页/知识库");
+  assert.equal(saved.home, "知识库");
+  assert(context(c, "00-首页/知识库.md").show);
+  assert.equal(context(c, "00-首页/化学索引.md").subject, "化学");
+  const app = mock();
+  const topic = await app.vault.create("03-化学/专题知识/基础.md", "# 基础");
+  const unit = await app.vault.create("03-化学/教材单元/第一课.md", "");
+  assert.equal(context(c, topic.path).topic, "基础");
+  assert.equal(context(c, unit.path).unit, "第一课");
+  for (const [mode, folder] of [
+    "典型例题",
+    "课程笔记",
+    "错题与薄弱点",
+  ].entries()) {
+    const d = blank(mode, "化学", "基础", "第一课");
+    d.text = "样题";
+    d.images = [{ ext: "png", file: new Blob(["test"]) }];
+    const { note, metadata } = await save(app, c, d);
+    assert.equal(note.parent.path, "03-化学/" + folder);
+    assert.deepEqual(metadata.所属教材单元, ["[[03-化学/教材单元/第一课]]"]);
+    assert(topic.text.includes(note.path.slice(0, -3)));
+    assert(unit.fm.关联学习资料.includes("[[" + note.path.slice(0, -3) + "]]"));
+  }
+  assert(app.files.has("90-附件/化学"));
+  assert(!Array.from(app.files.keys()).some((p) => p.includes("{subject}")));
+});

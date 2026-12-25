@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { directory } from "../layout";
   import { onDestroy, untrack } from "svelte";
   import type StudyFlow from "../main";
   import { importWords, parseWords } from "../vocabulary";
@@ -151,7 +152,7 @@
     </div>
   {/each}
   <p class="sfq-muted">
-    {c.folders.concepts}/{subject} · {t(
+    {directory(c.folders.concepts, subject)} · {t(
       "每词一篇笔记，今天开始复习",
       "One note per word, due today",
     )}

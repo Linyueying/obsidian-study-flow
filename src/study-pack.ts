@@ -1,8 +1,17 @@
-import { Notice, TFile, type Plugin } from "obsidian";
+import { type Config } from "./config";
+import { roots } from "./layout";
+import { mapPack, type Entry } from "./pack-layout";
+import { previewPack, type Preview } from "./ui/pack-preview";
+import { Notice, TFile, TFolder, type Plugin } from "obsidian";
 import { msg } from "./ui/controls";
 
 // High-school V6 packs contain UTF-8 paths and stored or deflated entries.
-export function installStudyPack(plugin: Plugin, zh: boolean) {
+export function installStudyPack(
+  plugin: Plugin,
+  config: () => Config,
+  preview = previewPack,
+) {
+  const zh = config().zh;
   const t = msg(zh);
   const vault = plugin.app.vault;
   const limit = 32 * 1024 * 1024;
@@ -74,11 +83,7 @@ export function installStudyPack(plugin: Plugin, zh: boolean) {
     check(
       count <= 256 && count === u16(end + 8) && central + u32(end + 12) === end,
     );
-    const entries: {
-        path: string;
-        data: Uint8Array<ArrayBuffer>;
-        image: boolean;
-      }[] = [],
+    const entries: Entry[] = [],
       seen = new Set();
     let pos = central,
       total = 0;
@@ -112,9 +117,13 @@ export function installStudyPack(plugin: Plugin, zh: boolean) {
       const dir = path.endsWith("/"),
         parts = (dir ? path.slice(0, -1) : path).split("/");
       check(
-        ["03-课程笔记", "04-典型例题", "05-错题与薄弱点", "90-附件"].includes(
-          parts[0],
-        ) &&
+        [
+          ...roots.values(),
+          "03-课程笔记",
+          "04-典型例题",
+          "05-错题与薄弱点",
+          "90-附件",
+        ].includes(parts[0]) &&
           path.length <= 230 &&
           parts.every(
             (s) =>
@@ -126,8 +135,8 @@ export function installStudyPack(plugin: Plugin, zh: boolean) {
               ),
           ),
         t(
-          "不支持此目录或路径，请使用高考 V6 资料包",
-          "Invalid path. Choose a V6 study pack",
+          "不支持此目录或路径，请使用高考资料包",
+          "Invalid path. Choose a Gaokao study pack",
         ),
       );
       if (dir) {
@@ -170,30 +179,56 @@ export function installStudyPack(plugin: Plugin, zh: boolean) {
     let written = 0;
     try {
       // Preflight the entire archive before creating folders or files.
-      const entries = await unpack(file),
-        pending: typeof entries = [];
+      const c = config();
+      const entries = mapPack(await unpack(file), c);
+      const pending: Entry[] = [];
+      const plan: Preview = { add: [], skip: [], conflict: [] };
+      const destinations = new Set(
+        entries.map((e) => e.path.normalize().toLowerCase()),
+      );
       for (const e of entries) {
+        let folder = "";
+        for (const part of e.path.split("/").slice(0, -1)) {
+          folder = folder ? folder + "/" + part : part;
+          const node = vault.getAbstractFileByPath(folder);
+          if (
+            destinations.has(folder.normalize().toLowerCase()) ||
+            (node && !(node instanceof TFolder))
+          )
+            plan.conflict.push(folder);
+        }
         const existing = vault.getAbstractFileByPath(e.path);
-        if (existing) {
-          if (!(existing instanceof TFile))
-            throw Error(t("路径冲突：", "Path conflict: ") + e.path);
+        if (existing instanceof TFile) {
           const old = new Uint8Array(await vault.readBinary(existing));
-          check(
+          const identical =
             old.length === e.data.length &&
-              old.every((x, i) => x === e.data[i]),
-            t(
-              "同名文件内容不同，未覆盖：",
-              "Different content, no overwrite: ",
-            ) + e.path,
-          );
+            old.every((x, i) => x === e.data[i]);
+          (identical ? plan.skip : plan.conflict).push(e.path);
+        } else if (existing || (await vault.adapter.exists(e.path))) {
+          plan.conflict.push(e.path);
         } else {
-          check(
-            !(await vault.adapter.exists(e.path)),
-            t("路径已存在：", "Path already exists: ") + e.path,
-          );
+          plan.add.push(e.path);
           pending.push(e);
         }
       }
+      if (
+        !(await preview(plugin.app, c.zh, plan)) ||
+        plan.conflict.length ||
+        !pending.length
+      )
+        return;
+      check(
+        c === config(),
+        t(
+          "配置已更改，请重新选择资料包",
+          "Configuration changed. Select the pack again.",
+        ),
+      );
+      for (const e of pending)
+        check(
+          !(await vault.adapter.exists(e.path)),
+          t("路径已存在：", "Path already exists: ") + e.path,
+        );
       for (const { path, data, image } of pending) {
         let folder = "";
         for (const part of path.split("/").slice(0, -1)) {

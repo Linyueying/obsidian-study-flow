@@ -1,3 +1,4 @@
+import { directory } from "./layout";
 import type { Config } from "./config";
 
 export type Mode = 0 | 1 | 2;
@@ -90,7 +91,7 @@ export function render(c: Config, d: Draft, title: string, images: string[]) {
     [topic, d.topic, c.folders.topics],
     [unit, d.unit, c.folders.units],
   ])
-    if (value) fm[key] = [`[[${parent}/${d.subject}/${value}]]`];
+    if (value) fm[key] = [`[[${directory(parent, d.subject)}/${value}]]`];
   if (d.mode === 2 && d.cause) fm.sf_cause = d.cause;
   if (d.date) fm[date] = d.date;
   if (d.source.trim()) fm[source] = d.source.trim();

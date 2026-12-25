@@ -1,6 +1,6 @@
 import { Notice, PluginSettingTab, Setting } from "obsidian";
 import type StudyFlow from "../main";
-import { type Config, paths, preset, validate } from "../config";
+import { type Config, paths, preset, subjectPreset, validate } from "../config";
 import { modes, words } from "../model";
 import { el, msg } from "./controls";
 
@@ -28,6 +28,11 @@ export class SettingsTab extends PluginSettingTab {
         )
         .addButton((b) =>
           b.setButtonText("高考 V6").onClick(() => draw(preset(true))),
+        )
+        .addButton((b) =>
+          b
+            .setButtonText(t("高考 · 学科优先", "Subject first"))
+            .onClick(() => draw(subjectPreset())),
         );
       new Setting(root).setName("Language").addDropdown((x) =>
         x
@@ -63,6 +68,15 @@ export class SettingsTab extends PluginSettingTab {
         t("首页路径（不含 .md）", "Home path without .md"),
         c.home,
         (x) => (c.home = x.trim()),
+      );
+      el(
+        root,
+        "p",
+        "",
+        t(
+          "学科目录示例：{subject}/课程笔记 → 03-化学/课程笔记。前五项不含占位符时，末尾自动添加学科。",
+          "Use {subject}/课程笔记 for numbered subject folders. The first five folders otherwise append the subject.",
+        ),
       );
       paths.forEach((k, i) =>
         input(

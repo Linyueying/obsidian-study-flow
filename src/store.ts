@@ -1,3 +1,4 @@
+import { directory, imageDirectory } from "./layout";
 import type { Word } from "./vocabulary";
 import { App, type TFile, TFolder, stringifyYaml } from "obsidian";
 import { type Config, paths, validate } from "./config";
@@ -7,7 +8,7 @@ export function choices(app: App, parent: string, subject: string) {
     .getMarkdownFiles()
     .filter(
       (f) =>
-        f.parent?.path === parent + "/" + subject &&
+        f.parent?.path === directory(parent, subject) &&
         !/[#|^[\]]/.test(f.basename),
     )
     .sort((a, b) =>
@@ -21,19 +22,20 @@ export function context(c: Config, path: string) {
     c.subjects.find(
       (s) =>
         (parent === c.folders.index && (name === s || name === s + "索引")) ||
-        paths.slice(0, 5).some((k) => parent === c.folders[k] + "/" + s),
+        paths.slice(0, 5).some((k) => parent === directory(c.folders[k], s)),
     ) || "";
   return {
     subject,
-    topic: parent === c.folders.topics + "/" + subject ? name : "",
-    unit: parent === c.folders.units + "/" + subject ? name : "",
+    topic:
+      subject && parent === directory(c.folders.topics, subject) ? name : "",
+    unit: subject && parent === directory(c.folders.units, subject) ? name : "",
     show:
       path === c.home + ".md" ||
       (!!subject &&
         [
           c.folders.index,
-          c.folders.topics + "/" + subject,
-          c.folders.units + "/" + subject,
+          directory(c.folders.topics, subject),
+          directory(c.folders.units, subject),
         ].includes(parent)),
   };
 }
@@ -88,8 +90,11 @@ export async function save(
     throw Error(
       c.zh ? "关联页面已变动，请重新选择" : "Reselect the linked page",
     );
-  const dir = c.folders[paths[d.mode]] + "/" + d.subject;
-  for (const folder of [dir, ...(d.images.length ? [c.folders.images] : [])]) {
+  const dir = directory(c.folders[paths[d.mode]], d.subject);
+  for (const folder of [
+    dir,
+    ...(d.images.length ? [imageDirectory(c, d.subject)] : []),
+  ]) {
     let path = "";
     for (const part of folder.split("/")) {
       path += (path ? "/" : "") + part;
@@ -118,7 +123,7 @@ export async function save(
       ).join("");
       added.push(
         await v.createBinary(
-          c.folders.images + "/sf-" + uid + "." + img.ext,
+          imageDirectory(c, d.subject) + "/sf-" + uid + "." + img.ext,
           await img.file.arrayBuffer(),
         ),
       );
@@ -190,7 +195,7 @@ export async function repairLinks(app: App, c: Config, file: TFile) {
       !modes.some(
         (i) =>
           fm[kind] === c.values[i + 1] &&
-          file.parent?.path === c.folders[paths[i]] + "/" + subject,
+          file.parent?.path === directory(c.folders[paths[i]], subject),
       )
     )
       return patch;
@@ -199,12 +204,13 @@ export async function repairLinks(app: App, c: Config, file: TFile) {
       [unit, c.folders.units],
     ]) {
       const value = fm[key];
+      const parent = directory(dir, subject);
       function fix(link: unknown) {
         if (typeof link !== "string") return link;
         const match = /^\[\[([^/[\]#|^]+)\]\]$/.exec(link);
         if (!match) return link;
         const name = match[1];
-        const path = dir + "/" + subject + "/" + name;
+        const path = parent + "/" + name;
         const same = files.filter(
           (x) =>
             x.basename.normalize().toLowerCase() ===

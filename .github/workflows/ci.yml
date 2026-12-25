@@ -34,3 +34,31 @@ jobs:
           name: studyflow-installer
           path: dist/studyflow-*.zip
           if-no-files-found: error
+
+  publish-dev-5:
+    needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'release 0.1.0-dev.5 - subject-first folders and ZIP preview'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: studyflow-installer
+          path: dist
+      - name: Check the installer and publish the development preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          zip=studyflow-0.1.0-dev.5.zip
+          unzip -q "downloads/$zip" -d reference
+          unzip -q "dist/$zip" -d dist
+          diff -qr reference/studyflow dist/studyflow
+          gh release create 0.1.0-dev.5 --target "$GITHUB_SHA" --prerelease \
+            --title "StudyFlow 0.1.0-dev.5 · 学科优先目录与 ZIP 导入预览" \
+            --notes "支持高考学科优先目录和旧版 V6 资料包，导入前显示目标路径、重复项和冲突。升级请下载 studyflow-0.1.0-dev.5.zip，保留原 data.json。无需安装独立导入插件。详见 README。" \
+            "dist/$zip" dist/studyflow/{main.js,manifest.json,styles.css}
