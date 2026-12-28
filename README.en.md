@@ -1,6 +1,6 @@
 # StudyFlow · development preview
 
-[Download 0.1.0-dev.6](downloads/studyflow-0.1.0-dev.6.zip) · [中文](README.md)
+[Download 0.1.0-dev.7](downloads/studyflow-0.1.0-dev.7.zip) · [中文](README.md)
 
 Capture an example, concept or mistake as a local Markdown file. Manual capture, review and imports work offline without an account or API key.
 
@@ -13,19 +13,22 @@ Capture an example, concept or mistake as a local Markdown file. Manual capture,
 
 Select, paste or drag up to 12 JPEG, PNG, GIF or WebP images per note, up to 25 MB each. Import trusted UTF-8 Markdown or text files of up to 2 MB into the body. Linked assets are not copied. Imported Markdown can interact with other installed plugins.
 
-## dev.6 · Optional AI capture
+## dev.7 · AI image and text capture
 
-1. Under **Settings → StudyFlow → AI settings**, enter a trusted HTTPS base URL, a model ID and an API key for an OpenAI-compatible Chat Completions service. StudyFlow appends `/chat/completions` to a base such as `https://api.openai.com/v1`. Saving settings makes no request.
-2. Open **AI capture** in reading view, from the sparkle icon or the command palette. Paste one concept of up to 12,000 characters. Review the destination, text and fixed instructions. Existing subject, module and topic names are included only if you opt in.
-3. **Send and analyze** makes a single request. Review or edit the proposed title, subject, module, topic, one to three questions, key points and pitfalls. Choose existing names or add new ones. **Refresh preview** runs locally.
-4. Expand the affected paths. Only **Confirm save** starts writing files. Concepts and topics follow your configured folders and property keys. Backlinks on existing topics follow your settings. Use **Open topic map** to find questions with links to the source material. No automatic scoring or scheduling occurs.
+1. Open **Settings → StudyFlow → AI settings** and enter an API key. The default is [DeepSeek Flash](https://api-docs.deepseek.com/guides/vision/) at `https://api.deepseek.com` with model ID `deepseek-flash`. Existing settings are preserved. **Use DeepSeek defaults** resets the address and model. Other HTTPS Chat Completions providers must support inline images for scanning.
+2. Open **AI capture** in reading view, from the sparkle icon or the command palette. Including subject, module and topic names is optional. Expand **Request details** to see the destination, text and instructions.
+   - **Choose & scan** sends the pictures and any typed context immediately after selection. Choose up to four JPG, PNG, WebP or GIF images totalling at most 25 MiB. Pages are read in order as one note.
+   - Paste or drop screenshots to preview locally first. Click **Send and analyze** when ready. Choosing, pasting or dropping a new set replaces the current images.
+   - For text alone, paste a concept of up to 12,000 characters and click **Send and analyze**.
+3. Compare the recognized text, choices, formulas and any visible solution with **View originals**. Edit the result and choose Example, Concept or Mistake. Examples and mistakes fold solutions and hints. Mistakes include a retry task. Only the organized Markdown is saved. Images are not copied to the vault.
+4. Review the title, subject, module, topic and one to three self-tests. After edits, **Refresh preview** runs locally. Only **Confirm save** starts writing files. Notes and topics use your configured folders and property keys. Backlinks on existing topics follow your settings. Use **Open topic map** to see questions and note links.
 
 The map and module pages live in the index folder. The default map is `Study/Index/Topic map.md` for General and `00-首页/专题地图.md` for the Gaokao presets. Subject first can reuse `91-模板/新知识点.md` and `91-模板/新专题.md`. Without them, StudyFlow uses your concept template and a simple topic heading. Both Gaokao presets also offer **New topic** from the command palette or inside manual capture. This works offline.
 
 ### Privacy and recovery
 
 - Keys are session-only by default. On supported versions you can opt into Obsidian secret storage. Other plugins with vault access may read saved secrets. StudyFlow keeps the endpoint and model preferences on this device and keeps keys out of notes, logs and `data.json`. Changing endpoints requires re-entering the key. Use **Clear key** to remove it.
-- Only **Send and analyze** contacts the configured service. StudyFlow does not upload other note bodies or attachments. Remove personal data and credentials before sending. Check provider fees and retention terms. Closing discards the AI draft and cannot recall a sent request. Saved files follow your normal sync settings.
+- Selecting pictures via **Choose & scan** or clicking **Send and analyze** sends the current text, selected image data and optional catalog names to the configured service. StudyFlow does not include other note bodies or vault attachments. Remove personal data and credentials before sending. Check provider fees and retention terms. Closing discards the AI draft and cannot recall a sent request. Saved files follow your normal sync settings.
 - A conflicting title, an unrecognized destination or a change since preview blocks the operation. Files are saved sequentially. If a write fails, review the completed paths and retry remaining edits in the same window. If you closed it or files changed, check what was saved before starting over.
 
 ## dev.5 · Subject-first folders and ZIP preview

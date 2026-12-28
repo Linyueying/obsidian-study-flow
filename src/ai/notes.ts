@@ -1,5 +1,5 @@
 import type { Vault } from "obsidian";
-import { type Config, safePart, validate } from "../config";
+import { type Config, paths, safePart, validate } from "../config";
 import { directory } from "../layout";
 import { blank, render, words } from "../model";
 import { type CatalogEntry, fail, reconcile, payload } from "./protocol";
@@ -28,6 +28,11 @@ function layout(c: Config) {
 export const mapPath = (c: Config) =>
   c.folders.index + "/" + layout(c).mapTitle + ".md";
 
+// Preserve individual options and lines of working in Markdown reading view.
+function scannedText(value: string) {
+  return asPlain(value).replace(/([^\n])\n(?=[^\n])/g, "$1  \n");
+}
+
 // For outbound suggestions use names only. Never read existing note bodies into a request.
 export function catalog(vault: Vault, c: Config): CatalogEntry[] {
   const { modules } = layout(c);
@@ -54,13 +59,15 @@ export async function prepare(
   source: string,
 ) {
   validate(c);
-  payload(source);
   const m = reconcile(input, catalog(vault, c)),
     subject = m.subject;
+  payload(source, undefined, !!m.scan);
   const { mapTitle, modules, templates, topicType } = layout(c);
   const [record, subjectKey] = c.keys;
   const zh = c.zh || c.legacy;
-  const title = words(zh)[1] + "｜" + m.title;
+  const mode =
+    m.scan?.kind === "example" ? 0 : m.scan?.kind === "mistake" ? 2 : 1;
+  const title = words(zh)[mode] + "｜" + m.title;
   const moduleName = subject + " · " + m.module;
   if (!safePart(title) || !safePart(moduleName))
     fail(
@@ -69,12 +76,12 @@ export async function prepare(
     );
   const note = await take(
     vault,
-    directory(c.folders.concepts, subject) + "/" + title + ".md",
+    directory(c.folders[paths[mode]], subject) + "/" + title + ".md",
   );
   if (note.file)
     fail(
-      "已存在同名知识点。请先查重，确为另一篇再改标题。",
-      "A concept with this title already exists.",
+      "已存在同名笔记，请修改标题。",
+      "A note with this title already exists.",
     );
   const topic = await take(
     vault,
@@ -114,9 +121,13 @@ export async function prepare(
     .filter((q) => q.pitfall)
     .map((q) => "- " + q.pitfall)
     .join("\n");
-  const tpl = await template("新知识点");
+  const tpl = mode === 1 ? await template("新知识点") : undefined;
   let generated = tpl?.body.replace(/\{\{title\}\}/g, () => title) ?? "";
-  generated = section(generated, zh ? "一句话结论" : "Key points", summary);
+  generated = section(
+    generated,
+    zh ? (mode === 1 ? "一句话结论" : "解题要点") : "Key points",
+    summary,
+  );
   if (traps)
     generated = section(
       generated,
@@ -128,13 +139,30 @@ export async function prepare(
     zh ? "合上笔记后自测" : "Self-test",
     qa.map((q) => "- " + q.question).join("\n"),
   );
-  const draft = blank(1, subject, m.topic);
-  draft.text =
-    (zh ? "## 原始笔记" : "## Original note") +
-    "\n\n" +
-    source.trim() +
-    "\n\n" +
-    generated.trim();
+  const draft = blank(mode, subject, m.topic);
+  const extra =
+    m.scan && source.trim()
+      ? (zh ? "## 补充说明" : "## Context") + "\n\n" + source.trim()
+      : "";
+  const answer = m.scan ? scannedText(m.scan.answer) : "";
+  if (m.scan && mode !== 1) {
+    draft.text =
+      (zh ? "## 题目" : "## Problem") + "\n\n" + scannedText(m.scan.text);
+    // Keep hints and solutions behind the same reveal as a manual exercise.
+    draft.answer = [answer, extra, generated.trim()]
+      .filter(Boolean)
+      .join("\n\n");
+  } else {
+    draft.text = [
+      zh ? "## 原始笔记" : "## Original note",
+      m.scan ? scannedText(m.scan.text) : source.trim(),
+      answer ? (zh ? "## 答案与解析" : "## Solution") + "\n\n" + answer : "",
+      extra,
+      generated.trim(),
+    ]
+      .filter(Boolean)
+      .join("\n\n");
+  }
   const { fm, body } = render(c, draft, title, []);
   note.after = markdown(
     { ...tpl?.fields, ...fm },

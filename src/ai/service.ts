@@ -10,9 +10,9 @@ import {
 } from "./protocol";
 
 const LOCAL = "studyflow-ai-service-v1";
-const DEFAULT = {
-  base: "https://api.openai.com/v1",
-  model: "gpt-4.1-mini",
+export const DEFAULT = {
+  base: "https://api.deepseek.com",
+  model: "deepseek-flash",
   id: "",
 };
 export const SERVICE = "/chat/completions";
@@ -199,13 +199,21 @@ export function createService(app: App) {
     text: string,
     names: CatalogEntry[] | undefined,
     zh: boolean,
+    images: readonly string[] = [],
   ) {
     if (pending)
       fail("已有请求在处理中。", "A request is already in progress.");
     const key = apiKey();
     if (!key) fail("请先在 AI 设置中填写密钥。", "Enter an API key first.");
-    const body = payload(text, names);
+    const withImages = images.length > 0;
+    const body = payload(text, names, withImages);
     checkSensitive(text, body);
+    const content = withImages
+      ? [
+          { type: "text", text: body },
+          ...images.map((url) => ({ type: "image_url", image_url: { url } })),
+        ]
+      : body;
     const rev = revision;
     const params = {
       url: endpoint(service.base) + SERVICE,
@@ -218,13 +226,20 @@ export function createService(app: App) {
       body: JSON.stringify({
         model: modelName(service.model),
         stream: false,
+        ...(service.base === DEFAULT.base && service.model === DEFAULT.model
+          ? {
+              response_format: { type: "json_object" },
+              thinking: { type: "disabled" },
+            }
+          : {}),
         messages: [
-          { role: "system", content: instructions(zh) },
-          { role: "user", content: body },
+          { role: "system", content: instructions(zh, withImages) },
+          { role: "user", content },
         ],
       }),
     };
     pending = true;
+    const seconds = withImages ? 120 : 60;
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const result = await Promise.race([
@@ -234,11 +249,13 @@ export function createService(app: App) {
             () =>
               reject(
                 new UserError(
-                  "已等待 60 秒。不会自动重试，服务商可能仍在处理。",
-                  "Timed out after 60s. The provider may still be processing. No automatic retry.",
+                  "等待 " + seconds + " 秒后超时，服务商可能仍在处理。",
+                  "Timed out after " +
+                    seconds +
+                    "s. The provider may still be processing.",
                 ),
               ),
-            60000,
+            seconds * 1000,
           );
         }),
       ]);
@@ -252,7 +269,17 @@ export function createService(app: App) {
           "服务拒绝访问。请核对密钥和模型权限。",
           "Check the API key and model permissions.",
         );
-      if (result.status === 429)
+      if (withImages && result.status === 413)
+        fail(
+          "图片过大，请压缩后重试。",
+          "Reduce the image size and try again.",
+        );
+      if (withImages && [400, 415, 422].includes(result.status))
+        fail(
+          "请检查图片格式和模型的识图能力。",
+          "Check the image format and use a vision-capable model.",
+        );
+      if ([402, 429].includes(result.status))
         fail(
           "服务限流或余额不足。请稍后手动重试。",
           "Rate limit or quota exceeded. Try again later.",
@@ -264,7 +291,7 @@ export function createService(app: App) {
         );
       const answer = result.json?.choices?.[0]?.message?.content;
       if (typeof answer === "string") checkSensitive(answer);
-      const suggestion = decode(answer);
+      const suggestion = decode(answer, withImages);
       checkSensitive(JSON.stringify(suggestion));
       return suggestion;
     } catch (e) {

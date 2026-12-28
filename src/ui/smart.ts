@@ -1,9 +1,12 @@
-import { Modal, Notice, Setting, TFile } from "obsidian";
+import { Modal, Notice, Setting, setIcon, TFile } from "obsidian";
+import { acceptImages, readImages } from "../ai/images";
+import { words } from "../model";
 import type StudyFlow from "../main";
 import { btn, el, msg } from "./controls";
-import { createService, endpoint, SERVICE } from "../ai/service";
+import { createService, DEFAULT, SERVICE } from "../ai/service";
 import {
   type Question,
+  type Scan,
   type Suggestion,
   explain,
   fail,
@@ -88,89 +91,83 @@ export function installSmart(owner: StudyFlow) {
     onOpen() {
       this.setTitle(t("AI 服务设置", "AI service settings"));
       this.modalEl.classList.add("sfai-modal");
+      this.modalEl.classList.add("sfai-settings");
       const p = this.contentEl;
-      el(
-        p,
-        "p",
-        "sfai-muted",
-        t(
-          "支持 OpenAI 兼容的 Chat Completions。只填写你信任的服务地址。保存设置不会发起请求。",
-          "Use a trusted OpenAI-compatible Chat Completions endpoint. Saving settings sends no requests.",
-        ),
-      );
       const { base, model, id, hasKey } = service.settings;
-      const address = field(p, t("API 根地址", "API base URL"), base, "url");
-      const modelField = field(p, t("模型 ID", "Model ID"), model);
+      const connection = el(p, "div", "sfai-connection");
+      const address = field(
+        connection,
+        t("API 根地址", "API base URL"),
+        base,
+        "url",
+      );
+      const modelField = field(connection, t("模型 ID", "Model ID"), model);
+      const reset = btn(
+        connection,
+        t("恢复 DeepSeek 默认值", "Use DeepSeek defaults"),
+        () => {
+          if (address.value !== DEFAULT.base) key.value = "";
+          address.value = DEFAULT.base;
+          modelField.value = DEFAULT.model;
+          update();
+          key.focus();
+        },
+        "sfai-link",
+        "rotate-ccw",
+      );
       const key = field(p, "API Key", "", "password");
-      key.placeholder = hasKey
-        ? t("同一地址留空可沿用密钥", "Leave blank to reuse at the same URL")
-        : t("请在此设备上填写", "Enter key on this device");
       this.keyInput = key;
       const remember = check(
         p,
         t(
-          "使用 Obsidian 密钥存储记住密钥",
+          "用 Obsidian 密钥存储记住密钥",
           "Remember with Obsidian secret storage",
         ),
         !!id && service.rememberOK,
       );
-      remember.disabled = !service.rememberOK;
-      el(
-        p,
-        "p",
-        "sfai-muted",
-        service.rememberOK
-          ? t(
-              "默认仅本次使用。勾选后密钥交给 Obsidian 保存，已获本库权限的插件可能访问。插件配置和笔记不记录密钥。",
-              "Session only by default. Other plugins with vault access may read remembered keys. StudyFlow keeps keys out of notes and plugin settings.",
-            )
-          : t(
-              "此版本不支持密钥存储，重载插件后需重新输入。",
-              "Secret storage unavailable. Enter the key again after reloading.",
-            ),
+      remember.parentElement!.hidden = !service.rememberOK;
+      remember.parentElement!.title = t(
+        "有库权限的插件可能读取保存的密钥。",
+        "Other plugins with vault access may read saved keys.",
       );
-      const target = el(p, "div", "sfai-box");
-      const show = () => {
-        try {
-          const host = endpoint(address.value);
-          target.textContent =
-            t("接收请求的地址　", "Destination · ") +
-            host +
-            SERVICE +
-            (host === base
-              ? ""
-              : t(
-                  "　更换地址请重新输入密钥。",
-                  " · Enter a key for the new address.",
-                ));
-        } catch {
-          target.textContent = t("请检查 API 根地址。", "Check your base URL.");
-        }
+      const report = status(p);
+      const bar = el(p, "div", "sfai-actions");
+      const clear = btn(
+        bar,
+        t("清除密钥", "Clear key"),
+        () => {
+          try {
+            service.clearKey();
+            key.value = "";
+            remember.checked = false;
+            update();
+            key.focus();
+          } catch {
+            report(
+              t("请检查 Obsidian 密钥存储。", "Check Obsidian secret storage."),
+              true,
+            );
+          }
+        },
+        "sfai-link",
+      );
+      const update = () => {
+        report();
+        reset.hidden =
+          address.value === DEFAULT.base && modelField.value === DEFAULT.model;
+        clear.hidden = !service.settings.hasKey;
+        key.placeholder =
+          !clear.hidden && address.value === base
+            ? t("留空沿用当前密钥", "Leave blank to reuse the current key")
+            : t("输入 API Key", "Enter API key");
       };
       address.oninput = () => {
         key.value = "";
-        show();
+        update();
       };
-      show();
-      const report = status(p),
-        bar = el(p, "div", "sfai-actions");
-      btn(bar, t("清除密钥", "Clear key"), () => {
-        try {
-          service.clearKey();
-          key.value = "";
-          key.placeholder = t("请填写新密钥", "Enter a new key");
-          remember.checked = false;
-          report(t("已清除 StudyFlow 保存的密钥。", "StudyFlow key cleared."));
-        } catch {
-          report(
-            t(
-              "未能完全清除，请检查 Obsidian 密钥存储。",
-              "Check Obsidian secret storage. Removal incomplete.",
-            ),
-            true,
-          );
-        }
-      });
+      modelField.oninput = update;
+      update();
+      if (!hasKey) key.focus();
       btn(
         bar,
         t("保存 AI 设置", "Save AI settings"),
@@ -184,7 +181,6 @@ export function installSmart(owner: StudyFlow) {
             );
             key.value = "";
             this.close();
-            new Notice(t("已保存 AI 设置", "AI settings saved"));
           } catch (e) {
             report(
               error(
@@ -220,6 +216,7 @@ export function installSmart(owner: StudyFlow) {
     private include = false;
     private busy = false;
     private readonly config = owner.config;
+    private images: string[] = [];
     onOpen() {
       this.modalEl.classList.add("sfai-modal");
       this.drawInput();
@@ -232,67 +229,137 @@ export function installSmart(owner: StudyFlow) {
       this.modalEl.scrollTop = 0;
       return p;
     }
+    showImages(p: HTMLElement, remove?: () => void) {
+      if (!this.images.length) return;
+      const group = details(
+        p,
+        t("对照原图", "View originals") + " · " + this.images.length,
+      );
+      group.classList.add("sfai-images");
+      const thumb = el(group.querySelector("summary")!, "span", "sfai-thumbs");
+      const full = el(group, "div", "sfai-originals");
+      for (const [i, url] of this.images.entries()) {
+        const small = el(thumb, "img");
+        small.alt = "";
+        small.src = url;
+        const image = el(full, "img");
+        image.alt = t("原图 ", "Image ") + (i + 1);
+        image.src = url;
+      }
+      if (remove)
+        btn(p, t("移除图片", "Remove images"), remove, "sfai-link", "x");
+    }
     drawInput() {
       const p = this.page(t("AI 智能录入", "AI capture"));
-      const top = el(p, "div", "sfai-top"),
-        dest = el(top, "div", "sfai-service");
-      let shownRevision: number;
-      const refresh = () => {
-        const { base, model, revision, hasKey } = service.settings;
-        shownRevision = revision;
-        dest.textContent =
-          base +
-          SERVICE +
-          " · " +
-          model +
-          (hasKey ? "" : t(" · 尚未设置密钥", " · Key required"));
-      };
-      const settings = btn(top, t("AI 设置", "AI settings"), () =>
-        openSettings(refresh),
+      const top = el(p, "div", "sfai-top");
+      setIcon(el(top, "span", "sfai-mark"), "sparkles");
+      const dest = el(top, "div", "sfai-service");
+      const model = el(dest, "strong"),
+        host = el(dest, "span");
+      const settings = btn(
+        top,
+        t("AI 设置", "AI settings"),
+        () => openSettings(refresh),
+        "sfai-link",
+        "settings-2",
       );
-      refresh();
-      const input = field(
-        p,
-        t("知识点原文", "Note text"),
-        this.source,
-        "text",
-        7,
-      );
+
+      const composer = el(p, "div", "sfai-composer");
+      const input = el(composer, "textarea");
+      input.value = this.source;
+      input.rows = 6;
+      input.spellcheck = false;
+      input.setAttribute("aria-label", t("笔记或补充说明", "Note or context"));
       input.placeholder = t(
-        "粘贴课堂笔记或一道题的关键思路，学科和专题由 AI 建议。",
-        "Paste a note to get subject, module and topic suggestions.",
+        "粘贴笔记，或为题图补充说明…",
+        "Paste notes or add context for a picture…",
       );
-      const count = el(p, "div", "sfai-count");
+      const selected = el(composer, "div", "sfai-selected");
+      const tools = el(composer, "div", "sfai-tools");
+      const picker = el(tools, "input");
+      picker.type = "file";
+      picker.accept = acceptImages;
+      picker.multiple = true;
+      picker.hidden = true;
+      let pickerRevision = 0;
+      const pick = btn(
+        tools,
+        t("选图并识别", "Choose & scan"),
+        () => {
+          if (!ready()) return;
+          pickerRevision = shownRevision;
+          picker.click();
+        },
+        "sfai-pick",
+        "scan-line",
+      );
+      pick.title = t(
+        "选择后立即发送图片和上方文字，最多 4 张，共 25 MiB",
+        "Immediately send the selected images and text. Up to 4 images, 25 MiB total.",
+      );
+      const count = el(tools, "span", "sfai-count");
       const include = check(
         p,
         t(
-          "允许附带已有的学科、模块和专题名称，帮助匹配",
-          "Include existing subject, module and topic names for matching",
+          "附带学科、模块和专题名称",
+          "Include subject, module and topic names",
         ),
         this.include,
       );
-      const preview = details(
-        p,
-        t("查看将发送的内容", "Review what will be sent"),
-      );
+      const preview = details(p, t("发送详情", "Request details"));
+      const target = el(preview, "div", "sfai-muted");
       const outgoing = el(preview, "pre");
       details(
         preview,
-        t("固定整理指令", "Instructions"),
+        t("文字整理指令", "Text instructions"),
         instructions(this.config.zh),
       );
+      details(
+        preview,
+        t("图片整理指令", "Image instructions"),
+        instructions(this.config.zh, true),
+      );
       const directory = catalog(vault, this.config);
+      const report = status(p);
+      const bar = el(p, "div", "sfai-actions");
+      btn(bar, t("取消", "Cancel"), () => this.close(), "sfai-link");
+      const send = btn(
+        bar,
+        t("发送并分析", "Send and analyze"),
+        () => void analyze(),
+        "mod-cta",
+        "send",
+      );
+
+      let shownRevision: number;
+      const refresh = () => {
+        const { base, model: name, revision, hasKey } = service.settings;
+        shownRevision = revision;
+        model.textContent = name;
+        host.textContent =
+          new URL(base).host +
+          (hasKey ? "" : t(" · 请设置密钥", " · Set API key"));
+        target.textContent = base + SERVICE;
+        dest.title = target.textContent;
+      };
       const update = () => {
         this.source = input.value;
         this.include = include.checked;
         count.textContent = input.value.length + " / " + limit;
+        count.classList.toggle("sfai-warning", input.value.length > limit);
+        send.disabled =
+          this.busy || (!this.source.trim() && !this.images.length);
+        const withImages = this.images.length > 0;
         try {
           const data = payload(
-            input.value,
-            include.checked ? directory : undefined,
+            this.source,
+            this.include ? directory : undefined,
+            true,
           );
           service.checkSensitive(data);
-          outgoing.textContent = JSON.stringify(JSON.parse(data), null, 2);
+          outgoing.textContent =
+            JSON.stringify(JSON.parse(data), null, 2) +
+            (withImages ? t("\n附图 ", "\nImages ") + this.images.length : "");
         } catch (e) {
           outgoing.textContent = error(
             e,
@@ -300,117 +367,151 @@ export function installSmart(owner: StudyFlow) {
           );
         }
       };
-      input.oninput = include.onchange = update;
-      update();
-      el(
-        p,
-        "p",
-        "sfai-muted",
-        t(
-          "仅点「发送并分析」时调用上方服务，可能按量计费。请移除姓名、学校等隐私。不会发送附件或其他笔记正文。分析后需再次确认才会写入。关闭窗口不保留草稿。",
-          "Only Send and analyze contacts the service above. Fees may apply. Remove personal data. No attachments or other note bodies are sent. Saving requires confirmation. Closing discards your draft.",
-        ),
-      );
-      const report = status(p);
-      const bar = el(p, "div", "sfai-actions");
-      btn(bar, t("取消", "Cancel"), () => this.close());
-      const send = btn(
-        bar,
-        t("发送并分析", "Send and analyze"),
-        async () => {
-          if (this.busy) return;
-          const { revision, hasKey } = service.settings;
-          if (shownRevision !== revision) {
-            refresh();
+      const ready = () => {
+        if (!alive || active !== this || this.busy) return false;
+        const { revision, hasKey } = service.settings;
+        if (shownRevision !== revision) {
+          refresh();
+          report(
+            t(
+              "服务已更换，请核对后重新发送。",
+              "Service changed. Check it before sending again.",
+            ),
+            true,
+          );
+          return false;
+        }
+        if (!hasKey) {
+          openSettings(refresh);
+          return false;
+        }
+        return true;
+      };
+      const lock = (value: boolean) => {
+        this.busy = value;
+        composer.classList.toggle("is-busy", value);
+        settings.disabled =
+          picker.disabled =
+          pick.disabled =
+          input.disabled =
+          include.disabled =
+          send.disabled =
+            value;
+        const remove = selected.querySelector("button");
+        if (remove) remove.disabled = value;
+        if (!value && active === this) update();
+      };
+      const showSelection = () => {
+        selected.replaceChildren();
+        this.showImages(selected, () => {
+          this.images = [];
+          selected.replaceChildren();
+          report();
+          update();
+        });
+      };
+      const analyze = async () => {
+        if (!ready()) return;
+        const ticket = ++this.ticket;
+        lock(true);
+        try {
+          report(
+            this.images.length
+              ? t(
+                  "正在识别图片并整理笔记…",
+                  "Reading images and organizing notes…",
+                )
+              : t("正在整理笔记…", "Organizing notes…"),
+          );
+          const result = await service.analyze(
+            this.source,
+            this.include ? directory : undefined,
+            this.config.zh,
+            this.images,
+          );
+          if (this.ticket !== ticket || !alive) return;
+          const known = directory.some(
+            (entry) => entry.subject === result.subject,
+          );
+          this.drawReview(known ? reconcile(result, directory) : result);
+        } catch (e) {
+          if (this.ticket === ticket)
             report(
-              t(
-                "服务设置有变化，请核对接收地址后再点击发送。",
-                "Settings changed. Check the destination before sending again.",
-              ),
+              error(e, t("分析失败，请重试。", "Analysis failed. Try again.")),
               true,
             );
-            return;
-          }
-          if (!hasKey) {
-            openSettings(refresh);
-            report(
-              t("设置后请再次点击发送。", "After setup, click Send again."),
-            );
-            return;
-          }
-          const ticket = ++this.ticket;
-          this.busy = true;
-          settings.disabled =
-            send.disabled =
-            input.disabled =
-            include.disabled =
-              true;
-          try {
-            update();
-            report(
+        } finally {
+          lock(false);
+        }
+      };
+      const load = async (files: FileList, autoSend: boolean) => {
+        if (!files.length || this.busy || active !== this) return;
+        lock(true);
+        report(t("正在读取图片…", "Reading images…"));
+        try {
+          const images = await readImages(files);
+          if (!alive || active !== this) return;
+          this.images = images;
+          showSelection();
+          report();
+        } catch (e) {
+          report(
+            error(
+              e,
               t(
-                "正在分析… 关闭可丢弃结果，已发出的请求无法撤回。",
-                "Analyzing… Closing discards the reply. Sent requests cannot be recalled.",
+                "无法读取图片，请重新选择。",
+                "Could not read the image. Choose another.",
               ),
-            );
-            const result = await service.analyze(
-              this.source,
-              this.include ? directory : undefined,
-              this.config.zh,
-            );
-            if (this.ticket !== ticket || !alive) return;
-            // Without the optional catalog the model may not know a custom subject name.
-            const known = directory.some(
-              (entry) => entry.subject === result.subject,
-            );
-            this.drawReview(known ? reconcile(result, directory) : result);
-          } catch (e) {
-            if (this.ticket === ticket)
-              report(
-                error(
-                  e,
-                  t(
-                    "分析失败。未写入任何文件。",
-                    "Analysis failed. No files saved.",
-                  ),
-                ),
-                true,
-              );
-          } finally {
-            this.busy = false;
-            settings.disabled =
-              send.disabled =
-              input.disabled =
-              include.disabled =
-                false;
-          }
-        },
-        "mod-cta",
-      );
+            ),
+            true,
+          );
+          return;
+        } finally {
+          lock(false);
+        }
+        if (autoSend && pickerRevision === shownRevision) await analyze();
+      };
+      picker.onchange = () => {
+        if (picker.files) void load(picker.files, true);
+        picker.value = "";
+      };
+      // Pasting or dropping a screenshot stages it locally until the user clicks Send.
+      p.onpaste = (event) => {
+        const files = event.clipboardData?.files;
+        if (!files?.length) return;
+        event.preventDefault();
+        void load(files, false);
+      };
+      composer.ondragover = (event) => event.preventDefault();
+      composer.ondrop = (event) => {
+        event.preventDefault();
+        if (event.dataTransfer) void load(event.dataTransfer.files, false);
+      };
+      input.oninput = include.onchange = () => {
+        report();
+        update();
+      };
+      refresh();
+      showSelection();
+      update();
       input.focus();
     }
     drawReview(m: Suggestion) {
-      const p = this.page(t("核对 AI 建议", "Review suggestions"));
+      const p = this.page(t("核对笔记", "Review note"));
       const banner = el(p, "div", "sfai-box");
-      const route = el(
-        banner,
-        "strong",
-        "sfai-route",
-        t("正在核对归类…", "Checking classification…"),
-      );
-      const resultHint = el(
-        banner,
-        "div",
-        "sfai-checklist",
-        t(
-          "尚未写入。可在下方修改内容。",
-          "Unsaved. Edit the suggestions below.",
-        ),
-      );
-      details(p, t("原始笔记", "Original note"), this.source);
+      const route = el(banner, "strong", "sfai-route");
+      const resultHint = el(banner, "div", "sfai-checklist");
+      if (this.source.trim())
+        details(
+          p,
+          m.scan ? t("补充说明", "Context") : t("原始笔记", "Original note"),
+          this.source,
+        );
       const form = el(p, "div", "sfai-review");
+      const main = el(form, "div", "sfai-main");
+      const title = field(main, t("标题", "Title"), m.title);
       const subject = selector(
-        form,
+        main,
         t("学科", "Subject"),
         this.config.subjects,
         m.subject,
@@ -427,15 +528,47 @@ export function installSmart(owner: StudyFlow) {
         choose.disabled = true;
         choose.selected = true;
       }
-      const title = field(form, t("知识点标题", "Concept title"), m.title);
+      let readScan: (() => Scan) | undefined;
+      if (m.scan) {
+        const kinds = ["example", "concept", "mistake"] as const;
+        const labels = words(this.config.zh);
+        const kind = selector(
+          main,
+          t("类型", "Type"),
+          labels,
+          labels[kinds.indexOf(m.scan.kind)],
+        );
+        this.showImages(form);
+        const text = field(
+          form,
+          t("识别正文", "Recognized text"),
+          m.scan.text,
+          "text",
+          Math.min(10, Math.max(5, m.scan.text.split("\n").length + 1)),
+        );
+        const answer = field(
+          form,
+          t("答案与解析", "Solution"),
+          m.scan.answer,
+          "text",
+          m.scan.answer ? 4 : 2,
+        );
+        answer.placeholder = t("可留空", "Optional");
+        readScan = () => ({
+          kind: kinds[kind.selectedIndex],
+          text: text.value,
+          answer: answer.value,
+        });
+      }
       const directory = catalog(vault, this.config);
+      const links = el(form, "div", "sfai-links");
       const associated = (
         key: "topics" | "modules",
         label: string,
         name: string,
         summary: string,
       ) => {
-        const block = el(form, "div", "sfai-group");
+        const block = el(links, "div", "sfai-group");
         const pick = selector(block, label, [], "");
         const custom = field(
           block,
@@ -444,7 +577,7 @@ export function installSmart(owner: StudyFlow) {
         );
         const intro = field(
           block,
-          t(label + "概述（新建时使用）", label + " overview (new only)"),
+          t(label + "概述", label + " overview"),
           summary,
           "text",
           2,
@@ -489,8 +622,11 @@ export function installSmart(owner: StudyFlow) {
       );
       const rows: (() => Question | null)[] = [];
       for (const [i, q] of m.questions.entries()) {
-        const box = el(form, "div", "sfai-group");
-        const keep = check(box, t("自测问题 ", "Self-test ") + (i + 1), true);
+        const box = details(
+          form,
+          t("自测 ", "Self-test ") + (i + 1) + " · " + q.question,
+        );
+        const keep = check(box, t("保留此题", "Keep this question"), true);
         const wrap = el(box, "div", "sfai-subform");
         const question = field(
           wrap,
@@ -515,6 +651,11 @@ export function installSmart(owner: StudyFlow) {
         );
         keep.onchange = () => {
           wrap.hidden = !keep.checked;
+          box.classList.toggle("is-skipped", !keep.checked);
+        };
+        question.oninput = () => {
+          box.querySelector("summary")!.textContent =
+            t("自测 ", "Self-test ") + (i + 1) + " · " + question.value;
         };
         rows.push(() =>
           keep.checked
@@ -529,23 +670,32 @@ export function installSmart(owner: StudyFlow) {
       const read = () => ({
         subject: subject.value,
         title: title.value,
+        scan: readScan?.(),
         module: mod().name,
         topic: topic().name,
         moduleSummary: mod().summary,
         topicSummary: topic().summary,
         questions: rows.map((r) => r()).filter(Boolean),
       });
-      const section = el(p, "div", "sfai-previews"),
-        report = status(p);
+      const section = el(p, "div", "sfai-previews");
       let plan: Plan | null = null,
         busy = false,
         serial = 0;
       const bar = el(p, "div", "sfai-actions sfai-review-actions");
-      const back = btn(bar, t("返回原文", "Back"), () => this.drawInput());
+      const report = status(bar);
+      const back = btn(
+        bar,
+        t("返回原文", "Back"),
+        () => this.drawInput(),
+        "sfai-link",
+        "arrow-left",
+      );
       const preview = btn(
         bar,
         t("更新预览", "Refresh preview"),
         () => void previewPlan(),
+        "sfai-refresh",
+        "refresh-cw",
       );
       const save = btn(
         bar,
@@ -621,6 +771,8 @@ export function installSmart(owner: StudyFlow) {
                 control.disabled = false;
               });
               back.disabled = preview.disabled = false;
+              preview.hidden = false;
+              save.hidden = true;
               plan = null;
               report(
                 problem +
@@ -634,25 +786,18 @@ export function installSmart(owner: StudyFlow) {
           }
         },
         "mod-cta",
+        "check",
       );
       const invalidate = () => {
         if (busy) return;
         serial++;
         plan = null;
-        save.disabled = true;
-        preview.disabled = false;
+        save.hidden = save.disabled = true;
+        preview.hidden = preview.disabled = false;
         section.replaceChildren();
-        route.textContent = t("建议已修改 · 尚未保存", "Edited · Unsaved");
-        resultHint.textContent = t(
-          "点「更新预览」重新核对路径，无需再次发送。",
-          "Refresh to check paths. No new request is needed.",
-        );
-        report(
-          t(
-            "内容已修改，请更新预览后再确认。",
-            "Refresh the preview before confirming.",
-          ),
-        );
+        route.textContent = t("已修改", "Edited");
+        resultHint.textContent = "";
+        report();
       };
       form.addEventListener("input", invalidate);
       form.addEventListener("change", invalidate);
@@ -660,7 +805,8 @@ export function installSmart(owner: StudyFlow) {
         if (busy) return;
         const version = ++serial;
         plan = null;
-        save.disabled = preview.disabled = true;
+        save.hidden = save.disabled = preview.disabled = true;
+        preview.hidden = false;
         section.replaceChildren();
         report(t("正在核对本地目录…", "Checking local paths…"));
         try {
@@ -681,30 +827,12 @@ export function installSmart(owner: StudyFlow) {
           const created = proposal.changes.filter(
             (c) => c.before === null,
           ).length;
-          const count = proposal.changes.length,
-            questions = proposal.m.questions.length;
+          const count = proposal.changes.length;
           resultHint.textContent = t(
-            "尚未保存 · " +
-              questions +
-              " 个问题 · 新建 " +
-              created +
-              " 个文件 · 追加 " +
-              (count - created) +
-              " 个文件",
-            "Unsaved · " +
-              questions +
-              " questions · " +
-              created +
-              " new files · " +
-              (count - created) +
-              " updates",
+            "新建 " + created + " · 更新 " + (count - created),
+            created + " new · " + (count - created) + " updates",
           );
-          el(
-            section,
-            "h4",
-            "",
-            t("确认以下 " + count + " 处改动", "Review " + count + " changes"),
-          );
+          el(section, "h4", "", t("文件预览", "File preview"));
           for (const f of proposal.changes) {
             const item = details(
               section,
@@ -738,17 +866,13 @@ export function installSmart(owner: StudyFlow) {
                 proposal.m.topic,
             );
           plan = proposal;
-          save.disabled = false;
-          report(
-            t(
-              "展开文件名核对内容。确认后，新增笔记将按你的原有设置同步。",
-              "Expand each path to review. Your usual sync settings apply after saving.",
-            ),
-          );
+          save.hidden = save.disabled = false;
+          preview.hidden = true;
+          report();
           if (version > 1) section.scrollIntoView?.({ block: "nearest" });
         } catch (e) {
           if (version === serial) {
-            route.textContent = t("暂时无法保存", "Cannot save yet");
+            route.textContent = t("待核对", "Review needed");
             const message = error(
               e,
               t(
@@ -756,7 +880,7 @@ export function installSmart(owner: StudyFlow) {
                 "Check templates, folders or sync and refresh.",
               ),
             );
-            resultHint.textContent = message;
+            resultHint.textContent = "";
             report(message, true);
           }
         } finally {
@@ -768,6 +892,7 @@ export function installSmart(owner: StudyFlow) {
     onClose() {
       this.ticket++;
       this.source = "";
+      this.images = [];
       this.contentEl.replaceChildren();
       if (active === this) active = undefined;
     }
@@ -792,7 +917,7 @@ export function installSmart(owner: StudyFlow) {
     else
       new Notice(
         t(
-          "第一次确认保存 AI 知识点时会建立专题地图。",
+          "第一次确认保存 AI 笔记时会建立专题地图。",
           "Confirm your first AI capture to create a topic map.",
         ),
       );
@@ -832,8 +957,8 @@ export function installSmart(owner: StudyFlow) {
         .setName(t("AI 智能录入", "AI capture"))
         .setDesc(
           t(
-            "发送前核对范围，写入前确认内容。手动录入不会调用 AI。",
-            "Review the request and confirm edits before saving. Manual capture stays offline.",
+            "识别题图、整理笔记并生成自测题。",
+            "Read problems from images, organize notes and create self-tests.",
           ),
         )
         .addButton((b) =>
