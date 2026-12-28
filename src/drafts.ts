@@ -154,6 +154,10 @@ export class DraftStore {
     return this.pending ? this.write(this.pending) : Promise.resolve();
   }
 
+  get canRestore() {
+    return !!this.db && !this.warned;
+  }
+
   async write(d?: Draft) {
     clearTimeout(this.timer);
     this.timer = this.pending = undefined;

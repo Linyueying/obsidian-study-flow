@@ -1,5 +1,6 @@
 import { installStudyPack } from "./study-pack";
 import { Notice, Plugin } from "obsidian";
+import manifest from "../manifest.json";
 import { CONFIG_VERSION, type Config, vaultConfig } from "./config";
 import { blank, type Draft, type Mode, modes, words } from "./model";
 import { context, repairLinks } from "./store";
@@ -24,6 +25,8 @@ function isFutureConfig(raw: unknown) {
 }
 
 export default class StudyFlow extends Plugin {
+  // Obsidian may still have the previous manifest cached after a manual toggle.
+  readonly buildVersion = manifest.version;
   config!: Config;
   configError?: string;
   draft?: Draft;
@@ -33,6 +36,7 @@ export default class StudyFlow extends Plugin {
   active?: CaptureModal;
   topicDialog?: TopicDialog;
   smart?: ReturnType<typeof installSmart>;
+  importing?: () => boolean;
   writing = false;
   async onload() {
     const v = this.app.vault;
@@ -93,7 +97,7 @@ export default class StudyFlow extends Plugin {
     this.registerDomEvent(window, "pagehide", () => void this.drafts.flush());
     this.index = new MaterialIndex(this.app, () => this.config);
     this.index.start(this);
-    installStudyPack(this, () => this.config);
+    this.importing = installStudyPack(this, () => this.config);
     this.registerView(STUDYFLOW_VIEW, (leaf) => new StudyFlowView(leaf, this));
     this.smart = installSmart(this);
     this.addSettingTab(new SettingsTab(this));

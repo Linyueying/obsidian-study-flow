@@ -295,4 +295,5 @@ export function installStudyPack(
   const title = t("导入 ZIP 资料包", "Import ZIP study pack");
   plugin.addCommand({ id: "import-study-zip", name: title, callback: choose });
   plugin.addRibbonIcon("file-archive", "StudyFlow · " + title, choose);
+  return () => busy;
 }

@@ -22,6 +22,9 @@ export class SettingsTab extends PluginSettingTab {
     super(owner.app, owner);
     this.updates = new UpdateSetting(owner);
   }
+  hide() {
+    this.updates.hide();
+  }
   display() {
     const root = this.containerEl;
     const draw = (c: Config) => {
@@ -38,7 +41,13 @@ export class SettingsTab extends PluginSettingTab {
           ) + this.owner.configError,
         );
       }
-      this.updates.display(root, c.zh);
+      this.updates.display(
+        root,
+        c.zh,
+        () =>
+          !!this.owner.config &&
+          JSON.stringify(c) !== JSON.stringify(this.owner.config),
+      );
       new Setting(root)
         .setName("StudyFlow")
         .setDesc(

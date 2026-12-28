@@ -950,7 +950,7 @@ export function installSmart(owner: StudyFlow) {
   });
   return {
     get active() {
-      return !!active;
+      return !!active || !!settingsWindow;
     },
     addSettings(p: HTMLElement) {
       new Setting(p)

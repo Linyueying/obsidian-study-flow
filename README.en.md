@@ -1,6 +1,6 @@
 # StudyFlow · development preview
 
-[Download 0.1.0-dev.8](downloads/studyflow-0.1.0-dev.8.zip) · [中文](README.md)
+[Download 0.1.0-dev.9](downloads/studyflow-0.1.0-dev.9.zip) · [中文](README.md)
 
 Capture an example, concept or mistake as a local Markdown file. Manual capture, review and imports work offline without an account or API key.
 
@@ -13,13 +13,16 @@ Capture an example, concept or mistake as a local Markdown file. Manual capture,
 
 Select, paste or drag up to 12 JPEG, PNG, GIF or WebP images per note, up to 25 MB each. Import trusted UTF-8 Markdown or text files of up to 2 MB into the body. Linked assets are not copied. Imported Markdown can interact with other installed plugins.
 
-## dev.8 · Check for updates and install
+## dev.9 · Startup checks and automatic plugin reload
 
-**Upgrading from dev.7 or earlier** – Close Obsidian and extract the [new installer](downloads/studyflow-0.1.0-dev.8.zip). Replace `main.js`, `styles.css` and `manifest.json` in the existing plugin folder. Keep `data.json` and start Obsidian.
+- **From dev.8** – Open **Settings → StudyFlow → Plugin updates** and choose **Check for updates → Install update**. The old updater handles this installation. Toggle StudyFlow off and on once in Community plugins to load dev.9.
+- **From dev.7 or earlier** – Disable StudyFlow, extract the [new installer](downloads/studyflow-0.1.0-dev.9.zip) and replace `main.js`, `styles.css` and `manifest.json` in the existing plugin folder. Keep `data.json` and re-enable StudyFlow.
 
-**Future updates** – Open **Settings → StudyFlow → Plugin updates → Check for updates**. If a newer compatible version is available, including development builds, choose **Install update**. Restart Obsidian after installation.
+Starting with dev.9, StudyFlow checks once in the background when your workspace is ready. A dialog shows the current and available versions only if a compatible update exists, including development builds. **Later** dismisses it for this session. Offline checks stay quiet. Turn off **Check for updates on startup** on this device or manually check for updates under **Settings → StudyFlow**.
 
-The updater contacts this GitHub repository only on request. It sends no notes, settings or API keys. StudyFlow verifies the SHA-256 digest, plugin ID, version and compatibility before replacing the three files above. If a write fails, it attempts to restore the previous files. If recovery is incomplete, keep the `studyflow-backup-*.json` file in the plugin directory and reinstall manually.
+**Install update** downloads the package and reloads StudyFlow without restarting Obsidian. Reloading ends the plugin session, so session-only AI keys need to be entered again. On hosts without plugin reload support, toggle StudyFlow off and on in Community plugins.
+
+Update checks and downloads contact this GitHub repository without sending notes, settings or API keys. StudyFlow verifies the SHA-256 digest, plugin ID, version and compatibility before replacing the three files above. If a write or activation fails, it attempts to restore the previous version. If recovery is incomplete, keep the `studyflow-backup-*.json` file in the plugin directory and reinstall manually.
 
 ## dev.7 · AI image and text capture
 

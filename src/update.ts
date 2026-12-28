@@ -1,11 +1,12 @@
 import {
   type DataAdapter,
-  type Plugin,
   Platform,
   requestUrl,
   requireApiVersion,
 } from "obsidian";
+import type StudyFlow from "./main";
 import { msg } from "./ui/controls";
+import { reloader } from "./reload";
 import { decodeUtf8, openZip } from "./zip";
 
 const downloads =
@@ -168,7 +169,7 @@ async function getBundle(release: Release, zh: boolean): Promise<Bundle> {
   return bundle;
 }
 
-function pluginDir(plugin: Plugin) {
+function pluginDir(plugin: StudyFlow) {
   const prefix = plugin.app.vault.configDir + "/plugins/";
   const dir = plugin.manifest.dir ?? prefix + id;
   const name = dir.slice(prefix.length);
@@ -191,11 +192,14 @@ async function replaceBundle(
   current: string,
   bundle: Bundle,
   t: Translate,
+  activate: () => Promise<void>,
+  recover: () => Promise<void>,
 ) {
   const before = {} as Bundle;
   const applied: FileName[] = [];
   const backup = dir + "/studyflow-backup-" + Date.now() + ".json";
   let removeBackup = false;
+  let activating = false;
   try {
     for (const name of files)
       before[name] = await adapter.read(dir + "/" + name);
@@ -203,8 +207,8 @@ async function replaceBundle(
     if (local.id !== id || local.version !== current)
       throw new UpdateError(
         t(
-          "本机插件版本已变动，请重启 Obsidian 后再试。",
-          "The installed version changed. Restart Obsidian before updating.",
+          "本机版本已变动，请在第三方插件中重新启用 StudyFlow。",
+          "The installed version changed. Toggle StudyFlow off and on in Community plugins.",
         ),
       );
     const snapshot = JSON.stringify(before);
@@ -224,6 +228,9 @@ async function replaceBundle(
       if ((await adapter.read(path)) !== bundle[name])
         throw Error("Write incomplete");
     }
+    // Keep the previous files available until the new plugin has loaded.
+    activating = true;
+    await activate();
   } catch (err) {
     let restored = true;
     for (const name of applied.reverse()) {
@@ -248,6 +255,26 @@ async function replaceBundle(
         ) + backup,
       );
     }
+    if (activating) {
+      try {
+        await recover();
+      } catch {
+        removeBackup = false;
+        throw new UpdateError(
+          t(
+            "旧版文件已恢复，请在第三方插件中重新启用 StudyFlow。",
+            "Previous files restored. Re-enable StudyFlow in Community plugins.",
+          ),
+        );
+      }
+      if (!(err instanceof UpdateError))
+        throw new UpdateError(
+          t(
+            "新版无法启动，已恢复原版本。",
+            "Could not start the new version. Restored the previous version.",
+          ),
+        );
+    }
     if (err instanceof UpdateError) throw err;
     throw new UpdateError(
       t(
@@ -261,15 +288,33 @@ async function replaceBundle(
 }
 
 export async function installUpdate(
-  plugin: Plugin,
+  plugin: StudyFlow,
   release: Release,
   zh: boolean,
-  active: () => boolean,
+  beforeReload: () => Promise<void>,
 ) {
-  const current = plugin.manifest.version;
+  const current = plugin.buildVersion;
   if (!newer(release.version, current)) throw Error("Not an upgrade");
   const dir = pluginDir(plugin);
   const bundle = await getBundle(release, zh);
-  if (!active()) return;
-  await replaceBundle(plugin.app.vault.adapter, dir, current, bundle, msg(zh));
+  await beforeReload();
+  const reload = reloader(plugin, dir);
+  let started = false;
+  await replaceBundle(
+    plugin.app.vault.adapter,
+    dir,
+    current,
+    bundle,
+    msg(zh),
+    async () => {
+      await beforeReload();
+      if (!reload) return;
+      started = true;
+      await reload.activate(JSON.parse(bundle["manifest.json"]));
+    },
+    async () => {
+      if (started) await reload?.recover();
+    },
+  );
+  return !!reload;
 }

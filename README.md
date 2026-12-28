@@ -2,9 +2,9 @@
 
 在 Obsidian 中录入学习资料、管理错题、一键导入 ZIP 资料包、批量导入生词，用 FSRS 安排复习。
 
-**0.1.0-dev.8** · MIT · 中文 / English · Desktop & mobile development preview
+**0.1.0-dev.9** · MIT · 中文 / English · Desktop & mobile development preview
 
-[下载插件 / Download](downloads/studyflow-0.1.0-dev.8.zip) · [English guide](README.en.md) · [示例](examples/fractions.md)
+[下载插件 / Download](downloads/studyflow-0.1.0-dev.9.zip) · [English guide](README.en.md) · [示例](examples/fractions.md)
 
 把一个例题、一条知识点或一次失误存成可独立阅读的 Markdown。连续录入同一章节时，下一条会沿用学科、专题和单元。
 
@@ -22,13 +22,16 @@
 
 例题与错题会把独立成行的「## 解析」「答案：…」「Solution:」之后的文字放入折叠区。手动填写答案时保留完整原文。知识点不拆分答案。错题自动生成重做任务，只有选定复习日才写入日期。
 
-## dev.8 · 检查更新与一键升级
+## dev.9 · 启动检查与自动重载
 
-**从 dev.7 或更早版本升级**　先退出 Obsidian，解压[新版安装包](downloads/studyflow-0.1.0-dev.8.zip)，将其中的 `main.js`、`styles.css` 和 `manifest.json` 覆盖到原插件目录。保留原有的 `data.json`，再启动 Obsidian。
+- **已经安装 dev.8**　打开「设置 → StudyFlow → 插件更新」，点击「检查更新 → 一键升级」。这次安装由旧版执行，完成后在「第三方插件」里关闭再开启 StudyFlow 一次，即可加载 dev.9。
+- **使用 dev.7 或更早版本**　先关闭 StudyFlow，解压[新版安装包](downloads/studyflow-0.1.0-dev.9.zip)，将 `main.js`、`styles.css` 和 `manifest.json` 覆盖到原插件目录，保留 `data.json`，再启用 StudyFlow。
 
-**以后更新**　打开「设置 → StudyFlow → 插件更新」，点击「检查更新」。有兼容的新版本时，按钮会变成「一键升级」。点击后等待安装完成，再重启 Obsidian。开发预览版也会参与版本比较。
+从 dev.9 起，Obsidian 工作区就绪后，StudyFlow 默认在后台检查一次更新。发现兼容的新版（包括开发预览版）时，弹窗会显示当前版本和新版本。选「稍后」本次启动不再提醒，随时可在设置里手动升级。已是最新版或无法联网时不会弹窗。在「设置 → StudyFlow」中可以关闭本机的「启动时自动检查更新」。
 
-插件只在手动检查和升级时访问此仓库的 GitHub 下载目录，不发送笔记、设置或 API Key。安装前会核对 SHA-256、插件 ID、版本和兼容性。升级只替换上面三个文件，写入失败会尝试恢复旧版。如果提示恢复不完整，请保留插件目录中的 `studyflow-backup-*.json` 并手动覆盖安装。
+点击「一键升级」才下载安装包。安装完成后自动重载 StudyFlow，无需重启 Obsidian。重载会结束当前插件会话，未记住的 AI 密钥需重新输入。如客户端不支持自动重载，按提示在「第三方插件」里关闭再开启 StudyFlow。
+
+检查和下载只访问此仓库的 GitHub 下载目录，不发送笔记、设置或 API Key。安装前会核对 SHA-256、插件 ID、版本和兼容性。升级只替换上面三个文件，写入或新版启动失败会尝试恢复旧版。若提示恢复不完整，请保留插件目录中的 `studyflow-backup-*.json` 并手动覆盖安装。
 
 ## dev.7 · AI 识图与笔记整理
 
