@@ -29,7 +29,21 @@
     answerPictures: HTMLInputElement,
     answerBox: HTMLDetailsElement,
     doc: HTMLInputElement;
-  const topics = $derived(choices(modal.app, c.folders.topics, d.subject));
+  let topicVersion = $state(0);
+  const topics = $derived.by(() => {
+    void topicVersion;
+    return choices(modal.app, c.folders.topics, d.subject);
+  });
+  function addTopic() {
+    const subject = d.subject;
+    modal.owner.newTopic(subject, (name) => {
+      if (modal.owner.active === modal && d.subject === subject) {
+        topicVersion++;
+        d.topic = name;
+        sync();
+      }
+    });
+  }
   const units = $derived(choices(modal.app, c.folders.units, d.subject));
   const groups = $derived([
     ["topic", topics],
@@ -352,6 +366,13 @@
             >{/each}
         </select>
       </label>
+      {#if key === "topic" && c.legacy}
+        <div class="sfq-tools">
+          <button type="button" disabled={!d.subject} onclick={addTopic}
+            >{t("新建专题", "New topic")}</button
+          >
+        </div>
+      {/if}
     {/each}
     {#if labels}<label class="sfq-check"
         ><input type="checkbox" bind:checked={d.backlinks} />{t(

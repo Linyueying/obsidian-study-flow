@@ -8,6 +8,8 @@ import { MaterialIndex } from "./library";
 import { type Page, STUDYFLOW_VIEW, StudyFlowView } from "./ui/library-view";
 import { CaptureModal } from "./ui/capture";
 import { btn, msg } from "./ui/controls";
+import { TopicDialog } from "./ui/topic";
+import { installSmart } from "./ui/smart";
 import { SettingsTab } from "./ui/settings";
 
 function isFutureConfig(raw: unknown) {
@@ -29,6 +31,8 @@ export default class StudyFlow extends Plugin {
   index!: MaterialIndex;
   library?: StudyFlowView;
   active?: CaptureModal;
+  topicDialog?: TopicDialog;
+  smart?: ReturnType<typeof installSmart>;
   writing = false;
   async onload() {
     const v = this.app.vault;
@@ -91,6 +95,7 @@ export default class StudyFlow extends Plugin {
     this.index.start(this);
     installStudyPack(this, () => this.config);
     this.registerView(STUDYFLOW_VIEW, (leaf) => new StudyFlowView(leaf, this));
+    this.smart = installSmart(this);
     this.addSettingTab(new SettingsTab(this));
     this.addRibbonIcon("book-plus", "StudyFlow", () => this.launch());
     this.addCommand({
@@ -98,6 +103,16 @@ export default class StudyFlow extends Plugin {
       name: t("快速录入", "Quick capture"),
       callback: () => this.launch(),
     });
+    if (this.config.legacy)
+      this.addCommand({
+        id: "new-topic",
+        name: t("新建专题", "New topic"),
+        callback: () =>
+          this.newTopic(
+            context(this.config, this.app.workspace.getActiveFile()?.path ?? "")
+              .subject,
+          ),
+      });
     modes.forEach((i) =>
       this.addCommand({
         id: ["example", "concept", "mistake"][i],
@@ -166,6 +181,17 @@ export default class StudyFlow extends Plugin {
             ["book-open", "lightbulb", "circle-alert"][i],
           ),
         );
+        if (this.config.legacy) {
+          bar.classList.add("sfq-with-topics");
+          btn(
+            bar,
+            t("新建专题", "New topic"),
+            () => this.newTopic(context(this.config, path).subject),
+            "sfq-new-topic",
+            "folder-plus",
+          );
+        }
+        this.smart?.addButton(bar);
         return bar;
       };
       const h = elRoot.querySelector("h1");
@@ -192,6 +218,7 @@ export default class StudyFlow extends Plugin {
       if (activeDoc && activeDoc !== document)
         activeDoc.querySelectorAll(".sfq-bar").forEach((e) => e.remove());
       this.library = undefined;
+      this.topicDialog?.close();
       this.active?.close();
       this.drafts.close();
       this.draft = undefined;
@@ -217,8 +244,20 @@ export default class StudyFlow extends Plugin {
     await this.app.workspace.revealLeaf(leaf);
     if (leaf.view instanceof StudyFlowView) this.library = leaf.view;
   }
+  newTopic(initial: string, select?: (name: string) => void) {
+    if (
+      this.writing ||
+      this.topicDialog ||
+      this.smart?.active ||
+      !this.config.legacy
+    )
+      return;
+    this.topicDialog = new TopicDialog(this, initial, select);
+    this.topicDialog.open();
+  }
   launch(mode: Mode = 0, path?: string, text = "") {
-    if (this.writing || this.active) return;
+    if (this.writing || this.active || this.topicDialog || this.smart?.active)
+      return;
     const c = this.config,
       ctx = context(c, path ?? this.app.workspace.getActiveFile()?.path ?? "");
     if (this.draft)

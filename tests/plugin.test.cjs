@@ -22,12 +22,13 @@ for (const name of [
 ])
   globalThis[name] = window[name];
 
-function setup(data, prefs = new Map()) {
+function setup(data, prefs = new Map(), requestUrl) {
   const notices = [],
     commands = [],
     writes = [],
     views = new Map(),
     leaves = [];
+  class TFolder {}
   class TFile {
     constructor(path, raw = "") {
       this.path = path;
@@ -52,6 +53,8 @@ function setup(data, prefs = new Map()) {
   const StudyFlow = loadPlugin({
     Plugin: class {},
     TFile,
+    TFolder,
+    requestUrl,
     ItemView,
     Component: class {
       load() {}
@@ -145,7 +148,7 @@ function setup(data, prefs = new Map()) {
     registerEvent() {},
     register() {},
   });
-  return { plugin, notices, commands, writes, TFile };
+  return { plugin, notices, commands, writes, TFile, TFolder };
 }
 
 test("built plugin registers commands and opens a contextual draft from a selection", async () => {
@@ -155,7 +158,11 @@ test("built plugin registers commands and opens a contextual draft from a select
     commands.map((c) => c.id),
     [
       "import-study-zip",
+      "ai-smart-capture",
+      "ai-topic-map",
+      "ai-service-settings",
       "quick-add",
+      "new-topic",
       "example",
       "concept",
       "mistake",
@@ -329,4 +336,102 @@ test("fresh subject-first vault recognizes numbered context and the relocated ho
   plugin.active.close();
   plugin.drafts.close();
   assert.deepEqual(writes, []);
+});
+test("built AI capture waits for explicit send and review, invalidates edited previews and stays separate from manual capture", async () => {
+  const requests = [],
+    prefs = new Map(),
+    files = new Map();
+  const sample = {
+    subject: "数学",
+    module: "代数",
+    topic: "分数",
+    title: "分母不同",
+    questions: [{ question: "如何相加？", summary: "先通分。" }],
+  };
+  const { plugin, commands, writes, TFile, TFolder } = setup(
+    null,
+    prefs,
+    async (req) => {
+      requests.push(req);
+      return {
+        status: 200,
+        json: { choices: [{ message: { content: JSON.stringify(sample) } }] },
+      };
+    },
+  );
+  let render;
+  plugin.registerMarkdownPostProcessor = (fn) => (render = fn);
+  await plugin.onload();
+  Object.assign(plugin.app.vault, {
+    getAbstractFileByPath: (p) => files.get(p),
+    getMarkdownFiles: () =>
+      [...files.values()].filter((f) => f instanceof TFile),
+    adapter: { exists: async (p) => files.has(p) },
+    createFolder: async (p) => files.set(p, new TFolder()),
+    create: async (p, raw) => {
+      const f = new TFile(p, raw);
+      files.set(p, f);
+      return f;
+    },
+  });
+  const section = document.createElement("div");
+  section.innerHTML = "<h1>Home</h1>";
+  render(section, { sourcePath: "知识库.md" });
+  const command = (id) => commands.find((c) => c.id === id).callback();
+  const dialog = () => document.querySelector(".sfai-modal");
+  const click = (label) =>
+    [...dialog().querySelectorAll("button")]
+      .find((b) => b.textContent === label)
+      .click();
+  const edit = (el, text) => {
+    el.value = text;
+    el.dispatchEvent(new window.Event("input", { bubbles: true }));
+  };
+  const flush = () => new Promise((resolve) => setImmediate(resolve));
+  const mockKey = "example-session-only";
+  try {
+    plugin.launch(1);
+    plugin.active.close();
+    command("ai-service-settings");
+    edit(
+      dialog().querySelector('input[type="url"]'),
+      "https://example.invalid/v1",
+    );
+    edit(dialog().querySelector('input[type="password"]'), mockKey);
+    click("保存 AI 设置");
+    assert.ok(!JSON.stringify([...prefs]).includes(mockKey));
+    section.querySelector(".sfai-trigger").click();
+    edit(dialog().querySelector("textarea"), "先通分再求和");
+    assert.equal(requests.length, 0);
+    click("发送并分析");
+    await flush();
+    assert.equal(dialog().querySelectorAll(".sfai-previews details").length, 4);
+    click("返回原文");
+    click("取消");
+    assert.equal(files.size, 0);
+    assert.deepEqual(writes, []);
+    command("ai-smart-capture");
+    edit(dialog().querySelector("textarea"), "先通分再求和");
+    click("发送并分析");
+    await flush();
+    const confirm = dialog().querySelector(".sfai-review-actions .mod-cta");
+    assert.equal(confirm.disabled, false);
+    edit(dialog().querySelector(".sfai-review input"), "分数相加");
+    assert.equal(confirm.disabled, true);
+    click("更新预览");
+    await flush();
+    assert.equal(confirm.disabled, false);
+    assert.equal(files.size, 0);
+    confirm.click();
+    await flush();
+    assert.equal(dialog(), null);
+    const saved = files.get("03-课程笔记/数学/知识点｜分数相加.md");
+    assert.match(saved.raw, /先通分再求和/);
+    assert.ok(!saved.raw.includes(mockKey));
+    assert.equal(requests.length, 2);
+    assert.equal(plugin.writing, false);
+    assert.deepEqual(writes, []);
+  } finally {
+    plugin.drafts.close();
+  }
 });

@@ -1,7 +1,7 @@
 {
   "name": "obsidian-study-flow",
-  "version": "0.1.0-dev.5",
-  "description": "Capture study notes, retry mistakes, import vocabulary and track daily FSRS reviews in your vault.",
+  "version": "0.1.0-dev.6",
+  "description": "Capture notes manually or with optional AI suggestions, connect topics, and schedule FSRS reviews.",
   "main": "main.js",
   "scripts": {
     "lint": "eslint src tests scripts/build.mjs eslint.config.mjs --max-warnings=0",

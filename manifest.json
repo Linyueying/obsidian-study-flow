@@ -1,9 +1,9 @@
 {
   "id": "studyflow",
   "name": "StudyFlow",
-  "version": "0.1.0-dev.5",
+  "version": "0.1.0-dev.6",
   "minAppVersion": "1.6.0",
-  "description": "Capture study notes, retry mistakes, import vocabulary and track daily FSRS reviews in your vault.",
+  "description": "Capture notes manually or with optional AI suggestions, connect topics, and schedule FSRS reviews.",
   "author": "Linyueying",
   "authorUrl": "https://github.com/Linyueying",
   "isDesktopOnly": false

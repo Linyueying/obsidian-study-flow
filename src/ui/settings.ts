@@ -65,6 +65,7 @@ export class SettingsTab extends PluginSettingTab {
             draw(c);
           }),
       );
+      this.owner.smart?.addSettings(root);
       function input(
         label: string,
         value: string,
@@ -216,7 +217,13 @@ export class SettingsTab extends PluginSettingTab {
           .onClick(async () => {
             try {
               validate(c);
-              if (this.owner.draft || this.owner.active || this.owner.writing)
+              if (
+                this.owner.draft ||
+                this.owner.active ||
+                this.owner.smart?.active ||
+                this.owner.topicDialog ||
+                this.owner.writing
+              )
                 throw Error(
                   t("请先保存或清空草稿", "Save or clear your draft first"),
                 );

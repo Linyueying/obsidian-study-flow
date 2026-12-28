@@ -1,8 +1,8 @@
 # StudyFlow · development preview
 
-[Download 0.1.0-dev.5](downloads/studyflow-0.1.0-dev.5.zip) · [中文](README.md)
+[Download 0.1.0-dev.6](downloads/studyflow-0.1.0-dev.6.zip) · [中文](README.md)
 
-Capture an example, concept or mistake as a local Markdown file. No network requests, account, API key or companion plugin required.
+Capture an example, concept or mistake as a local Markdown file. Manual capture, review and imports work offline without an account or API key.
 
 ## Install and try
 
@@ -12,6 +12,21 @@ Capture an example, concept or mistake as a local Markdown file. No network requ
 4. Choose existing topic or unit pages to link. Optional reverse updates append a link to the topic and the unit's list property. A warning identifies any page that failed to update. Keep the new note and repair only the missing link.
 
 Select, paste or drag up to 12 JPEG, PNG, GIF or WebP images per note, up to 25 MB each. Import trusted UTF-8 Markdown or text files of up to 2 MB into the body. Linked assets are not copied. Imported Markdown can interact with other installed plugins.
+
+## dev.6 · Optional AI capture
+
+1. Under **Settings → StudyFlow → AI settings**, enter a trusted HTTPS base URL, a model ID and an API key for an OpenAI-compatible Chat Completions service. StudyFlow appends `/chat/completions` to a base such as `https://api.openai.com/v1`. Saving settings makes no request.
+2. Open **AI capture** in reading view, from the sparkle icon or the command palette. Paste one concept of up to 12,000 characters. Review the destination, text and fixed instructions. Existing subject, module and topic names are included only if you opt in.
+3. **Send and analyze** makes a single request. Review or edit the proposed title, subject, module, topic, one to three questions, key points and pitfalls. Choose existing names or add new ones. **Refresh preview** runs locally.
+4. Expand the affected paths. Only **Confirm save** starts writing files. Concepts and topics follow your configured folders and property keys. Backlinks on existing topics follow your settings. Use **Open topic map** to find questions with links to the source material. No automatic scoring or scheduling occurs.
+
+The map and module pages live in the index folder. The default map is `Study/Index/Topic map.md` for General and `00-首页/专题地图.md` for the Gaokao presets. Subject first can reuse `91-模板/新知识点.md` and `91-模板/新专题.md`. Without them, StudyFlow uses your concept template and a simple topic heading. Both Gaokao presets also offer **New topic** from the command palette or inside manual capture. This works offline.
+
+### Privacy and recovery
+
+- Keys are session-only by default. On supported versions you can opt into Obsidian secret storage. Other plugins with vault access may read saved secrets. StudyFlow keeps the endpoint and model preferences on this device and keeps keys out of notes, logs and `data.json`. Changing endpoints requires re-entering the key. Use **Clear key** to remove it.
+- Only **Send and analyze** contacts the configured service. StudyFlow does not upload other note bodies or attachments. Remove personal data and credentials before sending. Check provider fees and retention terms. Closing discards the AI draft and cannot recall a sent request. Saved files follow your normal sync settings.
+- A conflicting title, an unrecognized destination or a change since preview blocks the operation. Files are saved sequentially. If a write fails, review the completed paths and retry remaining edits in the same window. If you closed it or files changed, check what was saved before starting over.
 
 ## dev.5 · Subject-first folders and ZIP preview
 
@@ -65,8 +80,8 @@ The capture form and study panels use Svelte 5, bundled in main.js. Draft storag
 - GitHub Actions checks pushes, pull requests and manual runs on Node.js 22 and 24. The Node.js 22 job uploads the installer as a workflow artifact.
 - `src/main.ts` manages plugin lifecycle and commands. The capture modal, settings tab and controls live in `src/ui/`. Note generation, vault operations and configuration live in `src/model.ts`, `src/store.ts` and `src/config.ts`, respectively.
 
-The source build migrates unversioned settings to `schemaVersion: 1` in memory. It writes `data.json` on the next settings save or successful capture. Invalid or incompatible settings stop plugin loading. Back up the file before repairing it or installing a compatible version.
+The source build migrates unversioned settings to `schemaVersion: 1` in memory. It writes `data.json` on the next settings save or successful capture. Invalid settings enter recovery mode. Settings from a newer schema stop plugin loading. Back up the file before repairing it or installing a compatible version.
 
 Physical device testing remains open. Please submit minimal synthetic examples when reporting issues.
 
-MIT licensed. This preview has no OCR, AI or synchronization service.
+MIT licensed. This preview includes no OCR or synchronization service.
