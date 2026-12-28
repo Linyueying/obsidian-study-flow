@@ -1,6 +1,6 @@
 {
   "name": "obsidian-study-flow",
-  "version": "0.1.0-dev.9",
+  "version": "0.1.0-dev.10",
   "description": "Capture notes and problems from text or images with optional AI, connect topics, and schedule FSRS reviews.",
   "main": "main.js",
   "scripts": {

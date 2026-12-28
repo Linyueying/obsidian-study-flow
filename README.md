@@ -2,9 +2,9 @@
 
 在 Obsidian 中录入学习资料、管理错题、一键导入 ZIP 资料包、批量导入生词，用 FSRS 安排复习。
 
-**0.1.0-dev.9** · MIT · 中文 / English · Desktop & mobile development preview
+**0.1.0-dev.10** · MIT · 中文 / English · Desktop & mobile development preview
 
-[下载插件 / Download](downloads/studyflow-0.1.0-dev.9.zip) · [English guide](README.en.md) · [示例](examples/fractions.md)
+[下载插件 / Download](downloads/studyflow-0.1.0-dev.10.zip) · [English guide](README.en.md) · [示例](examples/fractions.md)
 
 把一个例题、一条知识点或一次失误存成可独立阅读的 Markdown。连续录入同一章节时，下一条会沿用学科、专题和单元。
 
@@ -22,10 +22,15 @@
 
 例题与错题会把独立成行的「## 解析」「答案：…」「Solution:」之后的文字放入折叠区。手动填写答案时保留完整原文。知识点不拆分答案。错题自动生成重做任务，只有选定复习日才写入日期。
 
-## dev.9 · 启动检查与自动重载
+## dev.10 · 阅读视图快捷按钮
 
-- **已经安装 dev.8**　打开「设置 → StudyFlow → 插件更新」，点击「检查更新 → 一键升级」。这次安装由旧版执行，完成后在「第三方插件」里关闭再开启 StudyFlow 一次，即可加载 dev.9。
-- **使用 dev.7 或更早版本**　先关闭 StudyFlow，解压[新版安装包](downloads/studyflow-0.1.0-dev.9.zip)，将 `main.js`、`styles.css` 和 `manifest.json` 覆盖到原插件目录，保留 `data.json`，再启用 StudyFlow。
+修复了知识库首页、学科索引、专题和单元页在标题上下重复显示快捷按钮的问题。每个阅读视图只保留一组，放在第一个一级标题下方。没有一级标题时，按钮仍在开头显示。
+
+## 启动检查与自动重载
+
+- **已经安装 dev.9**　启动时点「一键升级」，或在「设置 → StudyFlow」里检查更新并安装。
+- **已经安装 dev.8**　打开「设置 → StudyFlow → 插件更新」，点击「检查更新 → 一键升级」。这次安装由旧版执行，完成后在「第三方插件」里关闭再开启 StudyFlow 一次，即可加载新版。
+- **使用 dev.7 或更早版本**　先关闭 StudyFlow，解压[新版安装包](downloads/studyflow-0.1.0-dev.10.zip)，将 `main.js`、`styles.css` 和 `manifest.json` 覆盖到原插件目录，保留 `data.json`，再启用 StudyFlow。
 
 从 dev.9 起，Obsidian 工作区就绪后，StudyFlow 默认在后台检查一次更新。发现兼容的新版（包括开发预览版）时，弹窗会显示当前版本和新版本。选「稍后」本次启动不再提醒，随时可在设置里手动升级。已是最新版或无法联网时不会弹窗。在「设置 → StudyFlow」中可以关闭本机的「启动时自动检查更新」。
 
@@ -135,7 +140,7 @@ look up,查阅,Look up the word in a dictionary.
 | `{{date}}` | 本地录入日期 |
 | `{{kind}}` | 资料类别 |
 
-模板仅用于正文，属性由插件单独生成。目录用相对路径。默认在有一级标题的 `Study/Home.md`、`Study/Index/<学科>.md`、`Study/Topics/<学科>/<专题>.md`、`Study/Units/<学科>/<单元>.md` 阅读视图显示快捷按钮。通用预设下，手动录入通过列表选择已有专题和单元，默认关闭反向更新。
+模板仅用于正文，属性由插件单独生成。目录用相对路径。默认在 `Study/Home.md`、`Study/Index/<学科>.md`、`Study/Topics/<学科>/<专题>.md`、`Study/Units/<学科>/<单元>.md` 阅读视图显示快捷按钮。通用预设下，手动录入通过列表选择已有专题和单元，默认关闭反向更新。
 
 首次启用时，若同时找到「知识库.md」「92-数据库」「03-课程笔记」，自动套用高考 V6 预设。该预设把知识点归入课程笔记，默认开启反向更新。也可以在设置页手动选择预设，再保存。切换配置不会搬动旧文件或重写已有数据库。
 

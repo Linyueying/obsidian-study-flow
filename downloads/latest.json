@@ -1,7 +1,7 @@
 {
   "id": "studyflow",
-  "version": "0.1.0-dev.9",
+  "version": "0.1.0-dev.10",
   "minAppVersion": "1.6.0",
   "isDesktopOnly": false,
-  "sha256": "79317991e96e44e06d5579754831eeb73b5f298ee5abfbe64c463227735c3476"
+  "sha256": "1f339529661fd4a7a5c91fedce81b2894fa54c30f584be3f4c31e80e825376ea"
 }

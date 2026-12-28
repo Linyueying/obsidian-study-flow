@@ -13,6 +13,36 @@ import { TopicDialog } from "./ui/topic";
 import { installSmart } from "./ui/smart";
 import { SettingsTab } from "./ui/settings";
 
+const previewSelector =
+  ".markdown-preview-sizer, .markdown-preview-view, .markdown-embed";
+
+// Obsidian processes frontmatter, introductory blocks and headings separately.
+// Reuse the same controls when the first heading arrives, within this view only.
+function placeQuickBar(
+  section: HTMLElement,
+  path: string,
+  create: (doc: Document) => HTMLElement,
+) {
+  const preview = section.closest(previewSelector);
+  const root = preview ?? section;
+  const inView = (node: Element) => node.closest(previewSelector) === preview;
+  const title = Array.from(root.querySelectorAll("h1")).find(inView);
+  const bars = Array.from(
+    root.querySelectorAll<HTMLElement>(".sfq-bar"),
+  ).filter(inView);
+  const bar =
+    bars.find((b) => b.dataset.sfqPath === path) ??
+    create(section.ownerDocument);
+  bar.dataset.sfqPath = path;
+  for (const other of bars) if (other !== bar) other.remove();
+  if (title) {
+    if (title.nextElementSibling !== bar) title.after(bar);
+  } else if (section.firstElementChild !== bar) {
+    section.prepend(bar);
+  }
+  return bar;
+}
+
 function isFutureConfig(raw: unknown) {
   return (
     typeof raw === "object" &&
@@ -171,6 +201,18 @@ export default class StudyFlow extends Plugin {
     this.registerMarkdownPostProcessor((elRoot, ctx) => {
       const path = ctx.sourcePath;
       if (!context(this.config, path).show) return;
+      const heading = elRoot.querySelector("h1");
+      const info = ctx.getSectionInfo?.(elRoot);
+      if (!heading && info?.lineStart !== 0) return;
+      // The first block can be rendered before the title is even in the DOM.
+      const first = this.app.metadataCache
+        .getCache?.(path)
+        ?.headings?.find((entry) => entry.level === 1);
+      if (
+        first &&
+        (!heading || (info && info.lineStart > first.position.start.line))
+      )
+        return;
       const makeBar = (doc: Document) => {
         const bar = doc.createElement("div");
         bar.className = "sfq-bar";
@@ -198,21 +240,17 @@ export default class StudyFlow extends Plugin {
         this.smart?.addButton(bar);
         return bar;
       };
-      const h = elRoot.querySelector("h1");
-      if (h) {
-        if (h.nextElementSibling?.classList.contains("sfq-bar")) return;
-        h.after(makeBar(h.ownerDocument));
-        return;
-      }
-      const info = ctx.getSectionInfo?.(elRoot);
-      const container = elRoot.closest?.(".markdown-preview-sizer") ?? elRoot;
-      if (
-        info &&
-        info.lineStart === 0 &&
-        !container.querySelector(".sfq-bar") &&
-        !container.querySelector("h1")
-      ) {
-        elRoot.prepend(makeBar(elRoot.ownerDocument));
+      const bar = placeQuickBar(elRoot, path, makeBar);
+      if (!elRoot.closest(previewSelector)) {
+        // Some mobile renders attach the processed sections together later.
+        elRoot.ownerDocument.defaultView?.requestAnimationFrame(() => {
+          if (
+            bar.isConnected &&
+            elRoot.isConnected &&
+            elRoot.closest(previewSelector)
+          )
+            placeQuickBar(elRoot, path, makeBar);
+        });
       }
     });
     this.register(() => {

@@ -1,6 +1,6 @@
 # StudyFlow · development preview
 
-[Download 0.1.0-dev.9](downloads/studyflow-0.1.0-dev.9.zip) · [中文](README.md)
+[Download 0.1.0-dev.10](downloads/studyflow-0.1.0-dev.10.zip) · [中文](README.md)
 
 Capture an example, concept or mistake as a local Markdown file. Manual capture, review and imports work offline without an account or API key.
 
@@ -13,10 +13,15 @@ Capture an example, concept or mistake as a local Markdown file. Manual capture,
 
 Select, paste or drag up to 12 JPEG, PNG, GIF or WebP images per note, up to 25 MB each. Import trusted UTF-8 Markdown or text files of up to 2 MB into the body. Linked assets are not copied. Imported Markdown can interact with other installed plugins.
 
-## dev.9 · Startup checks and automatic plugin reload
+## dev.10 · Reading view shortcuts
 
-- **From dev.8** – Open **Settings → StudyFlow → Plugin updates** and choose **Check for updates → Install update**. The old updater handles this installation. Toggle StudyFlow off and on once in Community plugins to load dev.9.
-- **From dev.7 or earlier** – Disable StudyFlow, extract the [new installer](downloads/studyflow-0.1.0-dev.9.zip) and replace `main.js`, `styles.css` and `manifest.json` in the existing plugin folder. Keep `data.json` and re-enable StudyFlow.
+Fixed duplicate shortcut bars above and below the heading on home, subject index, topic and unit pages. Each reading pane shows one bar below the first H1, or at the top for notes without an H1.
+
+## Startup checks and automatic plugin reload
+
+- **From dev.9** – Choose **Install update** on startup or check for updates under **Settings → StudyFlow**.
+- **From dev.8** – Open **Settings → StudyFlow → Plugin updates** and choose **Check for updates → Install update**. The old updater handles this installation. Toggle StudyFlow off and on once in Community plugins to load the new version.
+- **From dev.7 or earlier** – Disable StudyFlow, extract the [new installer](downloads/studyflow-0.1.0-dev.10.zip) and replace `main.js`, `styles.css` and `manifest.json` in the existing plugin folder. Keep `data.json` and re-enable StudyFlow.
 
 Starting with dev.9, StudyFlow checks once in the background when your workspace is ready. A dialog shows the current and available versions only if a compatible update exists, including development builds. **Later** dismisses it for this session. Offline checks stay quiet. Turn off **Check for updates on startup** on this device or manually check for updates under **Settings → StudyFlow**.
 
@@ -84,7 +89,7 @@ Choose **Import vocabulary**, select a subject, then paste a table or load a tru
 
 In settings select a preset, configure subjects, storage folders, field names and note templates, then save. Reload for updated commands and buttons. Use `{{content}}` in every body template. Other tokens are `{{title}}`, `{{date}}`, `{{subject}}` and `{{kind}}`. Existing notes are never moved by settings changes.
 
-The default layout uses Study/{Examples,Concepts,Mistakes}/Subject and Study/Images. To get quick buttons, add an H1 in Study/Home.md, Study/Index/Subject.md or pages inside Study/{Topics,Units}/Subject. Open in Reading view. The optional Gaokao V6 preset uses Chinese metadata and enables reverse updates. It is selected automatically on first use only when the legacy home, database and course folder are present.
+The default layout uses Study/{Examples,Concepts,Mistakes}/Subject and Study/Images. Quick buttons appear in Reading view on Study/Home.md, Study/Index/Subject.md and pages inside Study/{Topics,Units}/Subject. The optional Gaokao V6 preset uses Chinese metadata and enables reverse updates. It is selected automatically on first use only when the legacy home, database and course folder are present.
 
 ## Build
 

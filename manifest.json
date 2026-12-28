@@ -1,7 +1,7 @@
 {
   "id": "studyflow",
   "name": "StudyFlow",
-  "version": "0.1.0-dev.9",
+  "version": "0.1.0-dev.10",
   "minAppVersion": "1.6.0",
   "description": "Capture notes and problems from text or images with optional AI, connect topics, and schedule FSRS reviews.",
   "author": "Linyueying",
