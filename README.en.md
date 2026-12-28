@@ -1,6 +1,6 @@
 # StudyFlow · development preview
 
-[Download 0.1.0-dev.7](downloads/studyflow-0.1.0-dev.7.zip) · [中文](README.md)
+[Download 0.1.0-dev.8](downloads/studyflow-0.1.0-dev.8.zip) · [中文](README.md)
 
 Capture an example, concept or mistake as a local Markdown file. Manual capture, review and imports work offline without an account or API key.
 
@@ -12,6 +12,14 @@ Capture an example, concept or mistake as a local Markdown file. Manual capture,
 4. Choose existing topic or unit pages to link. Optional reverse updates append a link to the topic and the unit's list property. A warning identifies any page that failed to update. Keep the new note and repair only the missing link.
 
 Select, paste or drag up to 12 JPEG, PNG, GIF or WebP images per note, up to 25 MB each. Import trusted UTF-8 Markdown or text files of up to 2 MB into the body. Linked assets are not copied. Imported Markdown can interact with other installed plugins.
+
+## dev.8 · Check for updates and install
+
+**Upgrading from dev.7 or earlier** – Close Obsidian and extract the [new installer](downloads/studyflow-0.1.0-dev.8.zip). Replace `main.js`, `styles.css` and `manifest.json` in the existing plugin folder. Keep `data.json` and start Obsidian.
+
+**Future updates** – Open **Settings → StudyFlow → Plugin updates → Check for updates**. If a newer compatible version is available, including development builds, choose **Install update**. Restart Obsidian after installation.
+
+The updater contacts this GitHub repository only on request. It sends no notes, settings or API keys. StudyFlow verifies the SHA-256 digest, plugin ID, version and compatibility before replacing the three files above. If a write fails, it attempts to restore the previous files. If recovery is incomplete, keep the `studyflow-backup-*.json` file in the plugin directory and reinstall manually.
 
 ## dev.7 · AI image and text capture
 
@@ -77,7 +85,7 @@ The default layout uses Study/{Examples,Concepts,Mistakes}/Subject and Study/Ima
 
 ## Build
 
-The capture form and study panels use Svelte 5, bundled in main.js. Draft storage and indexing live in `src/drafts.ts` and `src/library.ts`. Use Node.js 22 (22.18+) or 24 LTS, npm and Python 3. Run `npm ci`, `npm run check`, then `npm run package -- --out-dir dist`. Omitting the output option replaces the ZIP for this version in `downloads/`.
+The capture form and study panels use Svelte 5, bundled in main.js. Draft storage and indexing live in `src/drafts.ts` and `src/library.ts`. Use Node.js 22 (22.18+) or 24 LTS, npm and Python 3. Run `npm ci`, `npm run check`, then `npm run package -- --out-dir dist`. To publish a new version, update the version numbers, run `npm run package` and commit both `downloads/latest.json` and its versioned ZIP to `main`.
 
 - `npm run check` runs ESLint, Prettier, strict type checking, the build and tests. Use `npm test` to build and test with a simulated vault and plugin host. Use `npm run format` to apply formatting.
 - GitHub Actions checks pushes, pull requests and manual runs on Node.js 22 and 24. The Node.js 22 job uploads the installer as a workflow artifact.

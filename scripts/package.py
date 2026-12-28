@@ -2,6 +2,7 @@
 from argparse import ArgumentParser
 from pathlib import Path
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
+from hashlib import sha256
 import json
 
 root = Path(__file__).resolve().parents[1]
@@ -19,4 +20,16 @@ with ZipFile(target, 'w') as archive:
         archive.writestr(info, (root / name).read_bytes(), compress_type=ZIP_DEFLATED)
 with ZipFile(target) as archive:
     assert archive.testzip() is None
+# Publish this small file with the matching versioned ZIP. Clients never take a
+# URL or an installation path from the network.
+latest = {
+    'id': manifest['id'],
+    'version': version,
+    'minAppVersion': manifest['minAppVersion'],
+    'isDesktopOnly': manifest.get('isDesktopOnly', False),
+    'sha256': sha256(target.read_bytes()).hexdigest(),
+}
+index = target.with_name('latest.json')
+index.write_text(json.dumps(latest, indent=2) + '\n', encoding='utf-8')
 print(target)
+print(index)

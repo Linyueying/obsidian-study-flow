@@ -11,13 +11,16 @@ import {
 } from "../config";
 import { modes, words } from "../model";
 import { el, msg } from "./controls";
+import { UpdateSetting } from "./update-setting";
 
 export class SettingsTab extends PluginSettingTab {
+  private readonly updates: UpdateSetting;
   constructor(
     readonly owner: StudyFlow,
     private fallbackZh = false,
   ) {
     super(owner.app, owner);
+    this.updates = new UpdateSetting(owner);
   }
   display() {
     const root = this.containerEl;
@@ -35,6 +38,7 @@ export class SettingsTab extends PluginSettingTab {
           ) + this.owner.configError,
         );
       }
+      this.updates.display(root, c.zh);
       new Setting(root)
         .setName("StudyFlow")
         .setDesc(

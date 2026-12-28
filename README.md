@@ -2,9 +2,9 @@
 
 在 Obsidian 中录入学习资料、管理错题、一键导入 ZIP 资料包、批量导入生词，用 FSRS 安排复习。
 
-**0.1.0-dev.7** · MIT · 中文 / English · Desktop & mobile development preview
+**0.1.0-dev.8** · MIT · 中文 / English · Desktop & mobile development preview
 
-[下载插件 / Download](downloads/studyflow-0.1.0-dev.7.zip) · [English guide](README.en.md) · [示例](examples/fractions.md)
+[下载插件 / Download](downloads/studyflow-0.1.0-dev.8.zip) · [English guide](README.en.md) · [示例](examples/fractions.md)
 
 把一个例题、一条知识点或一次失误存成可独立阅读的 Markdown。连续录入同一章节时，下一条会沿用学科、专题和单元。
 
@@ -21,6 +21,14 @@
 ```
 
 例题与错题会把独立成行的「## 解析」「答案：…」「Solution:」之后的文字放入折叠区。手动填写答案时保留完整原文。知识点不拆分答案。错题自动生成重做任务，只有选定复习日才写入日期。
+
+## dev.8 · 检查更新与一键升级
+
+**从 dev.7 或更早版本升级**　先退出 Obsidian，解压[新版安装包](downloads/studyflow-0.1.0-dev.8.zip)，将其中的 `main.js`、`styles.css` 和 `manifest.json` 覆盖到原插件目录。保留原有的 `data.json`，再启动 Obsidian。
+
+**以后更新**　打开「设置 → StudyFlow → 插件更新」，点击「检查更新」。有兼容的新版本时，按钮会变成「一键升级」。点击后等待安装完成，再重启 Obsidian。开发预览版也会参与版本比较。
+
+插件只在手动检查和升级时访问此仓库的 GitHub 下载目录，不发送笔记、设置或 API Key。安装前会核对 SHA-256、插件 ID、版本和兼容性。升级只替换上面三个文件，写入失败会尝试恢复旧版。如果提示恢复不完整，请保留插件目录中的 `studyflow-backup-*.json` 并手动覆盖安装。
 
 ## dev.7 · AI 识图与笔记整理
 
@@ -139,7 +147,7 @@ npm run package -- --out-dir dist
 ```
 
 - `npm run check` 运行 ESLint、Prettier、TypeScript 和 Svelte 组件检查、构建和测试。单独运行 `npm test` 可构建并测试模拟仓库和插件入口。`npm run format` 会格式化代码。
-- 开发包写入 `dist/`。省略 `--out-dir dist` 会覆盖 `downloads/` 中同版本的安装包。GitHub Actions 在推送、拉取请求和手动触发时使用 Node.js 22 和 24 验证，上传 Node.js 22 构建的安装包供下载。
+- 开发包写入 `dist/`。发布新版时，先同步更新版本号，再运行 `npm run package`，将 `downloads/latest.json` 与对应的版本 ZIP 一起提交到 `main`。GitHub Actions 在推送、拉取请求和手动触发时使用 Node.js 22 和 24 验证，上传 Node.js 22 构建的安装包供下载。
 - `src/main.ts` 负责插件生命周期和命令，`src/ui/` 包含录入面板、设置页和控件。`src/model.ts` 生成笔记，`src/store.ts` 读写仓库，`src/config.ts` 管理预设、校验和配置迁移。
 - `src/drafts.ts` 管理草稿，`src/library.ts` 维护资料索引。`src/review.ts` 处理 FSRS、复习和统计，`src/vocabulary.ts` 负责生词导入。整个录入表单和学习面板使用 Svelte 5。
 

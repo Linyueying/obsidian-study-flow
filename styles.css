@@ -1212,3 +1212,8 @@ body .sfq-bar.sfq-with-topics button {
 body .sfq-bar.sfq-with-topics :is(.sfq-new-topic, .sfai-trigger) {
   grid-column: span 3;
 }
+
+.setting-item-description.sfq-update-error {
+  color: var(--text-error);
+  overflow-wrap: anywhere;
+}

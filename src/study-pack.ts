@@ -1,3 +1,4 @@
+import { decodeUtf8, openZip } from "./zip";
 import { type Config, paths, preset } from "./config";
 import { roots } from "./layout";
 import { isImageRoot, mapPack, type Entry } from "./pack-layout";
@@ -72,116 +73,14 @@ export function installStudyPack(
   ) => {
     if (!ok) throw Error(message);
   };
-  const decode = (b: Uint8Array) =>
-    new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(b);
-  const table = Uint32Array.from({ length: 256 }, (_, v) => {
-    for (let i = 0; i < 8; i++) v = (v >>> 1) ^ (v & 1 ? 0xedb88320 : 0);
-    return v;
-  });
-  function crc(bytes: Uint8Array) {
-    let v = 0xffffffff;
-    for (const b of bytes) v = (v >>> 8) ^ table[(v ^ b) & 255];
-    return ~v >>> 0;
-  }
-  async function inflate(src: Uint8Array<ArrayBuffer>, size: number) {
-    let ds;
-    try {
-      ds = new DecompressionStream("deflate-raw");
-    } catch {
-      throw Error(
-        t(
-          "请更新 Obsidian 或 Android 系统 WebView 后重试",
-          "Update Obsidian or Android System WebView",
-        ),
-      );
-    }
-    const reader = new Blob([src]).stream().pipeThrough(ds).getReader();
-    const out = new Uint8Array(size);
-    let pos = 0;
-    try {
-      for (;;) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        check(pos + value.length <= size);
-        out.set(value, pos);
-        pos += value.length;
-      }
-      check(pos === size);
-      return out;
-    } finally {
-      await reader.cancel().catch(() => {});
-    }
-  }
   async function unpack(file: File, c: Config) {
     check(
       file.size <= limit && file.size >= 22,
       t("请选择 32 MB 以内的 ZIP 资料包", "Select a ZIP up to 32 MiB"),
     );
-    const bytes = new Uint8Array(await file.arrayBuffer()),
-      view = new DataView(bytes.buffer);
-    const u16 = (i: number) => view.getUint16(i, true),
-      u32 = (i: number) => view.getUint32(i, true);
-    let end = bytes.length - 22;
-    while (
-      end >= 0 &&
-      end >= bytes.length - 65557 &&
-      (u32(end) !== 0x06054b50 || end + 22 + u16(end + 20) !== bytes.length)
-    )
-      end--;
-    check(end >= 0 && u32(end) === 0x06054b50 && u32(end + 4) === 0);
-    const count = u16(end + 10),
-      central = u32(end + 16);
-    check(
-      count <= 256 && count === u16(end + 8) && central + u32(end + 12) === end,
+    const rawItems = openZip(await file.arrayBuffer(), c.zh).filter(
+      (item) => !isOsJunk(item.path),
     );
-    type RawItem = {
-      path: string;
-      dir: boolean;
-      size: number;
-      sum: number;
-      method: number;
-      src: Uint8Array<ArrayBuffer>;
-    };
-    const rawItems: RawItem[] = [];
-    let pos = central;
-    for (let i = 0; i < count; i++) {
-      check(pos + 46 <= end && u32(pos) === 0x02014b50);
-      const flags = u16(pos + 8),
-        method = u16(pos + 10),
-        sum = u32(pos + 16),
-        compressed = u32(pos + 20),
-        size = u32(pos + 24),
-        len = u16(pos + 28),
-        local = u32(pos + 42);
-      check(
-        !(flags & 1) &&
-          (method === 0 || method === 8) &&
-          local + 30 <= central &&
-          u32(local) === 0x04034b50,
-      );
-      // Use only the validated central name for vault writes.
-      const path = decode(bytes.subarray(pos + 46, pos + 46 + len));
-      const start = local + 30 + u16(local + 26) + u16(local + 28);
-      check(
-        start + compressed <= central &&
-          method === u16(local + 8) &&
-          flags === u16(local + 6) &&
-          path ===
-            decode(bytes.subarray(local + 30, local + 30 + u16(local + 26))),
-      );
-      pos += 46 + len + u16(pos + 30) + u16(pos + 32);
-      check(pos <= end);
-      if (isOsJunk(path)) continue;
-      rawItems.push({
-        path,
-        dir: path.endsWith("/"),
-        size,
-        sum,
-        method,
-        src: bytes.subarray(start, start + compressed),
-      });
-    }
-    check(pos === end);
     // Unwrap a single safe outer archive folder when users zip a parent folder.
     const fileItems = rawItems.filter((item) => !item.dir);
     const topFolders = new Set(
@@ -241,12 +140,8 @@ export function installStudyPack(
           "Empty file or expanded size over 32 MiB",
         ),
       );
-      const data =
-        item.method === 0
-          ? item.src.slice()
-          : await inflate(item.src, item.size);
-      check(data.length === item.size && crc(data) === item.sum);
-      if (!image) check(!decode(data).includes("\0"));
+      const data = await item.read();
+      if (!image) check(!decodeUtf8(data).includes("\0"));
       entries.push({ path, data, image });
     }
     check(
@@ -333,7 +228,7 @@ export function installStudyPack(
         );
         const created = image
           ? await vault.createBinary(path, data.buffer)
-          : await vault.create(path, decode(data));
+          : await vault.create(path, decodeUtf8(data));
         if (created) createdFiles.push(created);
       }
       const written = createdFiles.length || pending.length;
